@@ -22,10 +22,7 @@ class MainActivity : ComponentActivity() {
             Configuration(base.resources.configuration).apply { setLocale(Locale.forLanguageTag(code)) }))
     }
     private fun handleCallback(value: Intent?) {
-        if (value?.action == com.cloudscrape.app.work.TaskNotifications.OPEN) {
-            vm.openTaskPage(value.getIntExtra("page",1))
-            value.action=null
-        } else if (value?.action == Intent.ACTION_VIEW) {
+        if (value?.action == Intent.ACTION_VIEW) {
             val url = value.dataString ?: return
             value.data = null
             vm.callback(url)

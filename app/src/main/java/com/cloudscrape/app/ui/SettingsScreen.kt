@@ -61,6 +61,7 @@ internal fun SettingsScreen(
                         AccountState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
                         AccountState.Unlinked -> {
                             Action(stringResource(R.string.label_connect_alipan_2),Icons.Outlined.Add,!s.busy,access.ali)
+                            TextButton(onClick=access.options,enabled=!s.busy) { Text(stringResource(R.string.ol_options)) }
                             Sub(stringResource(R.string.grant_hint))
                         }
                         is AccountState.Linked, is AccountState.TokenExpired -> {

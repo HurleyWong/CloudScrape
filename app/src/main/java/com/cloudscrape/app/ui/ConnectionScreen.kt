@@ -2,7 +2,6 @@ package com.cloudscrape.app.ui
 
 import android.app.Activity
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,13 +25,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.window.*
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.cloudscrape.app.BuildConfig
 import com.cloudscrape.app.R
 import com.cloudscrape.app.data.Account
 import com.cloudscrape.app.data.MobileAuthorization
 import com.cloudscrape.app.ui.theme.*
 
-data class AccessActions(val ali: () -> Unit, val folder: () -> Unit,val reauthorize: (Account)->Unit)
+data class AccessActions(val ali: () -> Unit, val folder: () -> Unit,val reauthorize: (Account)->Unit, val options: () -> Unit)
 private enum class AccessNotice { NO_PICKER }
 
 private fun pickerIntent() = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
@@ -61,7 +61,18 @@ private fun pickerIntent() = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
             if (auth.resolveActivity(pm)!=null && runCatching { context.startActivity(auth) }.isSuccess) return@add
             vm.cancelOAuth()
         }
-        vm.showAli(prior)
+        if (prior != null) {
+            vm.showAli(prior)
+        } else if (runCatching { pm.getPackageInfo(MobileAuthorization.PACKAGE,0) }.isFailure) {
+            vm.showAli(error = context.getString(R.string.alipan_missing))
+        } else {
+            vm.showAli()
+            vm.beginAli("resource","AliPan · " + context.getString(R.string.label_resource))
+        }
+    }
+    LifecycleResumeEffect(vm) {
+        vm.returnedFromAli()
+        onPauseOrDispose { }
     }
     val session by vm.aliBinding.collectAsStateWithLifecycle()
     session?.let { BindAli(vm,it) }
@@ -69,13 +80,13 @@ private fun pickerIntent() = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
         title={ Strong(stringResource(R.string.picker_missing)) },
         text={ Text(stringResource(R.string.picker_missing_help)) },
         confirmButton={ TextButton(onClick={ notice=null }) { Text(stringResource(R.string.label_close)) } })
-    return AccessActions({ add(null) },folder,{ add(it) })
+    return AccessActions({ add(null) },folder,{ add(it) },{ vm.showAli() })
 }
 
 @Composable private fun BindAli(vm: LibraryViewModel, state: AliBinding) {
     val context=LocalContext.current
     val phase=state.phase
-    val waiting=phase==LoginPhase.WAITING || phase==LoginPhase.SCANNED
+    val waiting=phase==LoginPhase.WAITING || phase==LoginPhase.CONFIRMING
     var drive by rememberSaveable(state.type) { mutableStateOf(state.type) }
     var manual by rememberSaveable(phase) { mutableStateOf(false) }
     var token by remember { mutableStateOf("") }
@@ -87,10 +98,20 @@ private fun pickerIntent() = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
     val label="AliPan · $title"
     fun open(intent: Intent)=runCatching { context.startActivity(intent) }.isSuccess
     var unavailable by remember(state.link) { mutableStateOf(false) }
-    fun launchClient() {
-        if (state.link.isNotBlank()) {
-            val view=Intent(Intent.ACTION_VIEW,state.link.toUri()).setPackage(MobileAuthorization.PACKAGE)
-            unavailable = !open(view)
+    val client = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        // The return itself is not proof of consent. Only AliPan's status API is authoritative.
+        vm.returnedFromAli()
+    }
+    fun launchClient(retry: Boolean = false) {
+        if (state.link.isBlank()) return
+        val uri=state.link.toUri()
+        val fallback=uri.getQueryParameter("url") ?: return
+        // Some client releases accept a scheme but route it to the home tab.
+        // On an explicit retry prefer the official HTTPS handler in the same package.
+        val links = if (retry) listOf(fallback,state.link) else listOf(state.link,fallback)
+        unavailable = links.none { url ->
+            val intent=Intent(Intent.ACTION_VIEW,url.toUri()).setPackage(MobileAuthorization.PACKAGE)
+            intent.resolveActivity(context.packageManager) != null && runCatching { client.launch(intent) }.isSuccess
         }
     }
     LaunchedEffect(state.launch) {
@@ -134,12 +155,6 @@ private fun pickerIntent() = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
                         state.error?.let { Text(it,color=cloud.warning.ink,style=CloudType.path) }
                         if (!manual) {
                             Action(stringResource(R.string.ol_start),Icons.AutoMirrored.Outlined.OpenInNew) { vm.beginAli(drive,label) }
-                            OutlinedButton(onClick={ vm.beginAli(drive,label,openClient=false) },
-                                modifier=Modifier.fillMaxWidth().heightIn(min=CloudSize.minTouch),shape=CloudShape.pill) {
-                                Glyph(Icons.Outlined.QrCode,blue,21)
-                                Spacer(Modifier.width(CloudSpace.sm))
-                                Text(stringResource(R.string.ol_scan))
-                            }
                             TextButton(onClick={ manual=true },modifier=Modifier.align(Alignment.CenterHorizontally)) {
                                 Text(stringResource(R.string.ol_alternative),style=CloudType.metadata)
                             }
@@ -158,21 +173,12 @@ private fun pickerIntent() = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
                         }
                     }
                     waiting -> {
-                        val picture=remember(state.picture) {
-                            state.picture?.let { BitmapFactory.decodeByteArray(it,0,it.size)?.asImageBitmap() }
-                        }
-                        if (picture!=null) Image(picture,stringResource(R.string.ol_scan),
-                            Modifier.align(Alignment.CenterHorizontally).size(CloudSize.qrSize)
-                                .background(cloud.qrBackground,CloudShape.card).padding(CloudSpace.md))
-                        Text(stringResource(if (phase==LoginPhase.SCANNED) R.string.ol_scanned else R.string.ol_wait),
-                            color=cloud.success.ink,style=CloudType.fileName,modifier=Modifier.align(Alignment.CenterHorizontally))
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text(stringResource(if (phase==LoginPhase.CONFIRMING) R.string.ol_confirm else R.string.ol_wait),
+                            color=cloud.brand.ink,style=CloudType.fileName)
                         if (unavailable) Text(stringResource(R.string.ol_no_link),color=cloud.warning.ink,style=CloudType.path)
                         Text(stringResource(R.string.ol_step),style=CloudType.path)
-                        Sub(stringResource(R.string.ol_safety))
-                        Action(stringResource(R.string.ol_open),Icons.AutoMirrored.Outlined.OpenInNew) {
-                            val home=context.packageManager.getLaunchIntentForPackage(MobileAuthorization.PACKAGE)
-                            if (home==null || !open(home)) Toast.makeText(context,R.string.alipan_missing,Toast.LENGTH_SHORT).show()
-                        }
+                        Action(stringResource(R.string.ol_open),Icons.AutoMirrored.Outlined.OpenInNew) { launchClient(retry=true) }
                         TextButton(onClick={ vm.restartAli() },modifier=Modifier.align(Alignment.CenterHorizontally)) {
                             Text(stringResource(R.string.ol_another))
                         }
@@ -239,6 +245,8 @@ private fun pickerIntent() = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
             if (s.loaded && s.accounts.none { !it.isFolder })
                 Action(stringResource(R.string.label_connect_alipan_2),Icons.Outlined.Cloud,!s.busy,access.ali)
             else if (s.loaded) Action(stringResource(R.string.label_manage_accounts),Icons.Outlined.ManageAccounts,!s.busy,settings)
+            if (s.loaded && s.accounts.none { !it.isFolder })
+                TextButton(onClick=access.options, enabled=!s.busy) { Text(stringResource(R.string.ol_options)) }
             SoftButton(enabled=!s.busy,onClick=access.folder,modifier=Modifier.fillMaxWidth().heightIn(min=CloudSize.minButtonHeight)) {
                 Glyph(Icons.Outlined.FolderOpen,blue,20)
                 Spacer(Modifier.width(CloudSpace.sm))

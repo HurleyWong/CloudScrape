@@ -60,6 +60,64 @@ class OpenListTest {
         assertFalse(account.isFolder)
     }
 
+    @Test fun handoffUsesOnlyTheValidatedOfficialPage() {
+        val challenge = AliChallenge(sid)
+        val uri = java.net.URI(challenge.appLink)
+        assertEquals("smartdrive",uri.scheme)
+        assertEquals("webview",uri.host)
+        assertEquals("source_type=scheme",uri.rawQuery.substringBefore('&'))
+        assertEquals(challenge.link, java.net.URLDecoder.decode(uri.rawQuery.substringAfter("&url="),"UTF-8"))
+        assertFalse(challenge.appLink.contains("refresh_token"))
+        assertTrue(runCatching { AliChallenge("invalid&url=https://example.com") }.isFailure)
+    }
+
+    @Test fun restoredHandoffHasBoundedLifetimeAndDoesNotRequestNewSession() = runBlocking {
+        val pending = PendingAliLogin(sid,"resource","Resource",null)
+        assertTrue(pending.valid(pending.started))
+        assertFalse(pending.valid(pending.started - 1))
+        assertFalse(pending.valid(pending.started + PendingAliLogin.TTL))
+        assertFalse(PendingAliLogin(sid,"another","",null).valid())
+        val restored = codec.decodeFromString<PendingAliLogin>(codec.encodeToString(pending))
+        var checked = false
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val req = chain.request()
+            val body = when (req.url.encodedPath) {
+                "/oauth/qrcode/$sid/status" -> {
+                    checked = true
+                    """{"status":"LoginSuccess"}"""
+                }
+                "/alicloud/callback" -> {
+                    check(checked && req.url.queryParameter("code") == sid && req.url.host=="api.oplist.org")
+                    """{"refresh_token":"fixture"}"""
+                }
+                else -> error("No image or second session expected")
+            }
+            Response.Builder().protocol(Protocol.HTTP_1_1).code(200).message("OK").request(req)
+                .body(body.toResponseBody()).build()
+        }.build()
+        val flow=OpenListLogin(client)
+        val grant=flow.awaitGrant(flow.resume(restored),restored.started) {}
+        assertEquals("fixture",grant.refresh)
+    }
+
+    @Test fun returningToTheAppDoesNotGrantConsent() = runBlocking {
+        var count = 0
+        val flow=login { url ->
+            check(url.encodedPath == "/oauth/qrcode/$sid/status")
+            if (++count==1) """{"status":"WaitConfirm"}""" else """{"status":"LoginCanceled"}"""
+        }
+        var awaiting = false
+        val result=runCatching {
+            flow.awaitGrant(AliChallenge(sid)) {
+                awaiting = true
+                flow.clientReturned()
+            }
+        }
+        assertTrue(awaiting)
+        assertEquals(2,count)
+        assertTrue(result.exceptionOrNull() is BridgeError)
+    }
+
     @Test fun expiredSessionNeverCallsCallback() = runBlocking {
         val flow=login { url ->
             when(url.encodedPath) {

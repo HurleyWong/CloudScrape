@@ -32,10 +32,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.navigation.compose.*
 import com.cloudscrape.app.R
 import com.cloudscrape.app.work.*
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import android.content.Intent
-import android.provider.Settings
 import com.cloudscrape.app.ui.theme.*
 
 // 原有颜色名称仅作为语义别名，页面从同一套主题读取。
@@ -183,16 +179,6 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
             launchSingleTop=true
             restoreState=true
         }
-        val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-            vm.notificationAnswered()
-        }
-        LaunchedEffect(s.askNotifications) {
-            if (s.askNotifications) {
-                if (android.os.Build.VERSION.SDK_INT>=33)
-                    notify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                else vm.notificationAnswered()
-            }
-        }
         val requested by vm.destination.collectAsStateWithLifecycle()
         val access = rememberAccessActions(vm)
         var previous by rememberSaveable { mutableStateOf(s.account) }
@@ -303,14 +289,6 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
                     }
                     Stats(p.ok,p.skipped,p.failed)
                     if (s.stopping) Sub(stringResource(R.string.task_stopping))
-                    if (task!=null && !canNotify(context)) {
-                        Sub(stringResource(R.string.task_notify))
-                        TextButton(onClick={
-                            val intent=Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                .putExtra(Settings.EXTRA_APP_PACKAGE,context.packageName)
-                            runCatching { context.startActivity(intent) }
-                        }) { Text(stringResource(R.string.task_enable)) }
-                    }
                 }
             })
         } else if (s.batch != null) BatchSheet(vm,s)

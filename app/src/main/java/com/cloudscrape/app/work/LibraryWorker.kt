@@ -44,7 +44,6 @@ class LibraryWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     private val vault by lazy { Vault(app) }
     private var last = Progress(0,0,0,0,0)
     private var lastTick = 0L
-    private lateinit var notices: TaskNotifications
 
     private fun progress(p: Progress) {
         val totalChanged = p.total != last.total
@@ -54,7 +53,6 @@ class LibraryWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         if (totalChanged || now - lastTick >= 300 || p.count == p.total) {
             lastTick = now
             setProgressAsync(p.asData()).get()
-            setForegroundAsync(notices.foreground(p)).get()
         }
     }
 
@@ -140,9 +138,13 @@ class LibraryWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val spec = try { files.request() } catch (_: Exception) { return@withContext Result.failure() }
         files.result()?.let { return@withContext if (it.error == null) Result.success() else Result.failure() }
-        notices = TaskNotifications(app,id,spec.kind)
         val outcome = try {
-            setForeground(notices.foreground(last))
+            quietForeground(app, spec.kind)?.let { info ->
+                // A deferred OS restart can be ineligible for a foreground service.
+                try { setForeground(info) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: IllegalStateException) { /* continue as a regular worker */ }
+            }
             runTask(spec)
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -154,7 +156,6 @@ class LibraryWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         }
         reconcile(spec,outcome)
         files.finish(outcome)
-        notices.completed(outcome,last)
         if (outcome.error == null) Result.success(last.asData()) else Result.failure(last.asData())
     }
 }

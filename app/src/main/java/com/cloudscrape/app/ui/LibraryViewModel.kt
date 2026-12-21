@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import androidx.core.net.toUri
-import androidx.core.content.edit
 import android.provider.DocumentsContract
 import com.cloudscrape.app.BuildConfig
 import com.cloudscrape.app.R
@@ -18,17 +17,17 @@ import kotlinx.coroutines.flow.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.util.UUID
 
-internal enum class LoginPhase { CHOICE, REQUESTING, WAITING, SCANNED, MOUNTING }
+internal enum class LoginPhase { CHOICE, REQUESTING, WAITING, CONFIRMING, MOUNTING }
 internal class AliBinding(
     val phase: LoginPhase=LoginPhase.CHOICE, val type: String="resource", val link: String="",
-    val picture: ByteArray?=null, val launch: Boolean=false, val error: String?=null
+    val launch: Boolean=false, val error: String?=null
 ) {
-    fun copy(phase: LoginPhase=this.phase,launch: Boolean=this.launch) = AliBinding(phase,type,link,picture,launch,error)
+    fun copy(phase: LoginPhase=this.phase,launch: Boolean=this.launch) = AliBinding(phase,type,link,launch,error)
 }
 
 private val root = CloudFile("root","","/",true)
 data class State(
-    val askNotifications: Boolean=false, val taskKind: TaskKind?=null, val stopping: Boolean=false,
+    val taskKind: TaskKind?=null, val stopping: Boolean=false,
     val find: DriveFind? = null, val receipt: String? = null,
     val sort: SortOption = SortOption(),
     val directoryGeneration: Long = 0, val refreshing: Boolean = false,
@@ -103,13 +102,29 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     private val binding = MutableStateFlow<AliBinding?>(null)
     internal val aliBinding = binding.asStateFlow()
     private var loginJob: Job? = null
+    private var waitingLogin: OpenListLogin? = null
+    internal fun returnedFromAli() { waitingLogin?.clientReturned() }
+
+    private fun resumeAliLogin() {
+        val raw = vault.read(PendingAliLogin.KEY)
+        if (raw.isBlank()) return
+        val pending = runCatching { codec.decodeFromString<PendingAliLogin>(raw) }.getOrNull()
+        val prior = s.accounts.find { it.key == pending?.priorKey }
+        if (pending == null || !pending.valid() || (pending.priorKey != null && prior == null)) {
+            vault.put(PendingAliLogin.KEY,"")
+            return
+        }
+        replacing = prior
+        beginAli(pending.drive,pending.label,resume=pending)
+    }
+
 
     private var replacing: Account?=null
     internal val reauthorizing get()=replacing!=null
-    internal fun showAli(prior:Account?=null) {
+    internal fun showAli(prior:Account?=null, error:String?=null) {
         if (!s.busy) {
             replacing=prior
-            binding.value=AliBinding(type=prior?.driveType ?: "resource")
+            binding.value=AliBinding(type=prior?.driveType ?: "resource", error=error)
         }
     }
     internal fun restartAli() { dismissAli(); showAli(replacing) }
@@ -122,24 +137,28 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     internal fun dismissAli() {
         if (binding.value?.phase==LoginPhase.MOUNTING) return
         loginJob?.cancel()
+        waitingLogin=null
+        vault.put(PendingAliLogin.KEY,"")
         binding.value=null
     }
     internal fun openedAli() {
         binding.update { it?.copy(launch=false) }
     }
-    internal fun beginAli(type: String, label: String, manual: String?=null, openClient: Boolean=true) {
-        if (s.busy || binding.value?.phase==LoginPhase.MOUNTING) return
+    internal fun beginAli(type: String, label: String, manual: String?=null, resume: PendingAliLogin?=null) {
+        if (s.busy || (binding.value != null && binding.value?.phase != LoginPhase.CHOICE)) return
         loginJob?.cancel()
         binding.value=AliBinding(LoginPhase.REQUESTING,type)
         loginJob=viewModelScope.launch {
             try {
                 val grant=if (manual==null) {
                     val login=OpenListLogin()
-                    val code=login.start()
-                    val image=login.picture(code)
+                    val code = if (resume == null) login.start() else login.resume(resume)
                     ensureActive()
-                    binding.value=AliBinding(LoginPhase.WAITING,type,code.link,image,openClient)
-                    login.awaitGrant(code) { binding.update { it?.copy(phase=LoginPhase.SCANNED) } }
+                    val pending = resume ?: PendingAliLogin(code.id,type,label,replacing?.key)
+                    vault.put(PendingAliLogin.KEY,codec.encodeToString(pending))
+                    waitingLogin = login
+                    binding.value=AliBinding(LoginPhase.WAITING,type,code.appLink,launch=resume==null)
+                    login.awaitGrant(code, pending.started) { binding.update { it?.copy(phase=LoginPhase.CONFIRMING) } }
                 } else {
                     require(manual.length in 24..8192 && manual.none { it.isWhitespace() }) {
                         "请填写 OpenList 授权页生成的刷新令牌 · Use an OpenList refresh token"
@@ -147,6 +166,8 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                     AliGrant(manual)
                 }
                 ensureActive()
+                waitingLogin=null
+                vault.put(PendingAliLogin.KEY,"")
                 binding.value=AliBinding(LoginPhase.MOUNTING,type)
                 set { copy(busy=true,error=null) }
                 try {
@@ -170,6 +191,8 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 ensureActive()
+                waitingLogin=null
+                runCatching { vault.put(PendingAliLogin.KEY,"") }
                 val reason=when(e) {
                     is ExpiredGrant, is BridgeError -> e.reason()
                     is java.io.IOException -> "网络或本机连接中断，请重试 · Check your connection"
@@ -506,6 +529,10 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 } else withContext(Dispatchers.IO) { task.discard() }
             } else if (active != null) connect(active)
         }
+        viewModelScope.launch {
+            ui.first { !it.busy }
+            if (binding.value == null) resumeAliLogin()
+        }
     }
     fun dismissError() = set { copy(error=null) }
     fun pick(id: String) = set { copy(picked=if (id in picked) picked-id else picked+id) }
@@ -722,24 +749,6 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private var running: TaskFiles? = null
-    private var notificationDecision: CompletableDeferred<Unit>? = null
-    fun notificationAnswered() {
-        set { copy(askNotifications=false) }
-        notificationDecision?.complete(Unit)
-    }
-    private suspend fun notifications() {
-        val app=getApplication<Application>()
-        val prefs=app.getSharedPreferences("ui",0)
-        if (android.os.Build.VERSION.SDK_INT>=33 && !canNotify(app) && !prefs.getBoolean("notificationAsked",false)) {
-            val decision=CompletableDeferred<Unit>()
-            notificationDecision=decision
-            prefs.edit { putBoolean("notificationAsked",true) }
-            set { copy(askNotifications=true) }
-            try { decision.await() } finally { notificationDecision=null }
-        }
-        if (!canNotify(app)) notifyUser(R.string.task_notify)
-    }
-
     fun cancelTask() {
         val task = running ?: return
         if (s.stopping) return
@@ -796,7 +805,6 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     private suspend fun dispatch(spec: TaskSpec) {
-        notifications()
         pauseFind()
         // Wait for a previously started backup promotion before issuing cloud changes.
         syncMutex.withLock { Unit }

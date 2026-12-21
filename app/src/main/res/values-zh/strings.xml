@@ -115,9 +115,9 @@
     <string name="choose_folder">选择本机文件夹</string>
     <string name="connect_library">连接你的媒体库</string>
     <string name="connect_intro">选择要整理的电影和剧集。所有改动都可以先预览，确认后再执行。</string>
-    <string name="grant_hint">云盘授权后直接显示网盘目录。本机文件夹仅整理所选位置的文件。</string>
+    <string name="grant_hint">通过 OpenList 连接资源库，授权范围包括账号信息和全部文件读写。授权及续期由 api.oplist.org 处理。</string>
     <string name="grant_hint_registered">使用阿里云盘授权，也可独立选择本机目录。</string>
-    <string name="alipan_missing">未找到可打开的阿里云盘</string>
+    <string name="alipan_missing">未安装阿里云盘或客户端不可用。请安装并登录后重试，或使用已有的 OpenList 授权。</string>
     <string name="picker_missing">无法打开系统文件选择器</string>
     <string name="picker_missing_help">请在系统设置中启用文件管理组件后重试。</string>
     <string name="local_folder">本机文件夹</string>
@@ -127,22 +127,20 @@
     <string name="ol_scope">阿里云盘将向 OpenList 授予账号基本信息和全部文件的读写权限。上方选项只决定显示哪个盘。</string>
     <string name="ol_privacy">授权和续期由 api.oplist.org 处理，凭据保存在本机。仅在信任该服务时继续。</string>
     <string name="ol_start">同意并打开阿里云盘</string>
-    <string name="ol_scan">同意并使用二维码</string>
     <string name="ol_alternative">其他方式 · OpenList 授权页</string>
     <string name="ol_web">打开 OpenList 授权页 ↗</string>
     <string name="ol_manual_hint">在授权页选择「阿里云盘 应用登录」并使用内置配置。仅粘贴该页面生成的 Refresh Token。不要发送给他人，完成后清空剪贴板。</string>
     <string name="ol_mount">同意并连接</string>
     <string name="ol_back">返回应用授权</string>
     <string name="ol_wait_title">确认云盘授权</string>
-    <string name="ol_wait">等待阿里云盘确认</string>
-    <string name="ol_scanned">已扫码，请在阿里云盘确认</string>
-    <string name="ol_no_link">此版本未接收授权链接，请扫码继续。</string>
-    <string name="ol_step">如果已在阿里云盘确认，请回到这里等待加载。若只打开了首页，可截图后用阿里云盘「扫一扫」从相册识别，或用另一台已登录的手机扫码。</string>
-    <string name="ol_safety">核对授权对象为 OpenList。请勿分享二维码，使用后删除截图。</string>
-    <string name="ol_open">打开阿里云盘去扫一扫</string>
-    <string name="ol_another">更换授权方式或重新获取</string>
+    <string name="ol_wait">正在等待阿里云盘授权</string>
+    <string name="ol_confirm">请在阿里云盘中确认 OpenList 授权</string>
+    <string name="ol_no_link">当前客户端无法打开授权页，请更新阿里云盘或选择其他方式。</string>
+    <string name="ol_step">请核对授权对象为 OpenList。确认后将自动加载目录。若云盘仍停在前台，请按一次返回。</string>
+    <string name="ol_open">重新打开授权页</string>
+    <string name="ol_another">更换空间或其他方式</string>
     <string name="ol_loading">正在读取云盘根目录…</string>
-    <string name="ol_request">正在请求一次性授权码…</string>
+    <string name="ol_request">正在连接 OpenList…</string>
     <string name="ol_revoke">将移除本机的 OpenList 挂载，云端文件会保留。如需彻底撤销权限，请在阿里云盘的授权管理中取消 OpenList 授权。</string>
     <string name="more_actions">更多操作</string>
     <string name="manual_rename">重命名</string>
@@ -212,4 +210,5 @@
     <string name="backup_connect">请先选择一个网盘或本机目录</string>
     <string name="backup_offline">当前仅支持手动导入和导出</string>
     <string name="reauth_notice">将先验证新授权，再替换原来的关联。请登录原账号并选择同一个盘。</string>
+    <string name="ol_options">选择空间或其他授权方式</string>
 </resources>

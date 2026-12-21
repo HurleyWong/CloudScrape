@@ -2,11 +2,18 @@
 
 为 Android 和折叠屏设计的影视库整理工具。连接阿里云盘或选择本地目录，用 TMDB 识别电影、剧集与动漫，在动手改名之前核对每个文件的目标名称和路径。
 
-**[下载 v1.7.0 正式版 APK](https://github.com/HurleyWong/CloudScrape/releases/download/v1.7.0/CloudScrape-1.7.0-release.apk)** · [版本记录和校验文件](https://github.com/HurleyWong/CloudScrape/releases) · [从源码构建](#从源码构建)
+**[下载 v1.7.1 正式版 APK](https://github.com/HurleyWong/CloudScrape/releases/download/v1.7.1/CloudScrape-1.7.1-release.apk)** · [正式发布记录](https://github.com/HurleyWong/CloudScrape/releases) · [从源码构建](#从源码构建)
 
 Android 8.0 及以上 · 推荐 ARM64 设备 · Kotlin / Jetpack Compose / Material 3 · 中文 / English
 
 > **从调试版迁移**　正式版与原调试版包名相同、签名不同，无法直接覆盖安装。先在「历史」导出 JSON 并把文件保存到应用外，核对备份和未完成批次，另行保存配置。卸载旧版会清除私有数据。安装正式版后重新授权同一网盘空间，再恢复历史。历史 JSON 不包含登录令牌或 API 密钥。后续升级请使用相同签名的正式版。
+
+## 1.7.1 使用说明
+
+- **首次授权**　请先安装并登录阿里云盘。点「添加阿里云盘」会尝试在阿里云盘客户端直接打开 OpenList 的授权页，默认挂载资源库。若要使用备份盘，先点「选择空间或其他授权方式」。请核对授权对象与读写范围后再确认。
+- **回到网盘**　确认后应用会自动检查授权结果，验证并读取根目录。客户端若保留前台，请按一次返回。若只打开了阿里云盘首页，可返回后点「重新打开授权页」。不支持直达的客户端仍可通过其他方式填写已有 OpenList 授权。无需在刮刮乐中扫描或保存二维码。
+- **授权边界**　内置方案继续使用 [OpenList 的一次性授权会话](https://github.com/OpenListTeam/OpenList-APIPages/blob/main/src/driver/alicloud_oa.ts)，将会话链接仅交给阿里云盘客户端，不下载授权图片。OpenList 的网页 OAuth 回调归属其服务。切回应用本身不代表授权成功，服务端明确确认后才挂载网盘。
+- **安静处理**　不申请通知权限，不发送进度或完成通知。Android 13 及以上仍可能在系统「正在运行的应用」中显示数据同步服务，详见 [Android 通知权限说明](https://developer.android.com/develop/ui/views/notifications/notification-permission)。Android 8 至 12 使用普通 WorkManager 任务，单次执行受系统时限约束，建议超大目录分批整理。中断后请在历史中核对已完成项。
 
 ## 整理流程
 
@@ -20,7 +27,7 @@ Android 8.0 及以上 · 推荐 ARM64 设备 · Kotlin / Jetpack Compose / Mater
 2. **配置 TMDB**　打开「设置 → TMDB 配置 → 如何配置？」。在 [TMDB 账号 API 设置](https://www.themoviedb.org/settings/api) 获取 API Key 或 Read Access Token，填写后测试连接并保存。
 3. **选择媒体**　按名称、创建时间、修改时间、大小或类型排序。支持自然排序、列表与网格、文件夹置顶和返回定位。搜索可选当前目录的直接子项或整个已连接空间。未建立索引的挂载需要逐目录查找，大型网盘建议缩小范围。
 4. **核对预览**　识别后检查海报、年份、季集、原名和新名。点铅笔可按名称或 TMDB ID 纠偏。文件与文件夹可独立勾选，支持全选和反选。提交前请核对跨筛选项的总数及关联字幕。
-5. **确认与撤销**　后台任务通过通知展示进度。取消时会保留已完成的操作。历史按批次保存原名、目标名称和位置。撤销前请保留原始目录，核对目标位置是否有同名文件。
+5. **确认与撤销**　进度和取消操作只在应用内显示。取消时会保留已完成的操作。历史按批次保存原名、目标名称和位置。撤销前请保留原始目录，核对目标位置是否有同名文件。
 
 ## 常用设置
 
@@ -68,7 +75,7 @@ apksigner verify --verbose --print-certs CloudScrape-release.apk
 ## 代码与依赖
 
 - [界面与导航](app/src/main/java/com/cloudscrape/app/ui) · [领域模型和命名规则](app/src/main/java/com/cloudscrape/app/domain)
-- [云盘、数据库及 TMDB 服务](app/src/main/java/com/cloudscrape/app/data) · [后台任务与通知](app/src/main/java/com/cloudscrape/app/work)
+- [云盘、数据库及 TMDB 服务](app/src/main/java/com/cloudscrape/app/data) · [后台任务](app/src/main/java/com/cloudscrape/app/work)
 - [单元测试](app/src/test) · [隔离模拟器测试](app/src/androidTest) · [依赖版本](gradle/libs.versions.toml)
 
 CloudScrape 是独立客户端。OpenList 组件及对应源码、许可证和版本校验信息见 [第三方声明](third_party/NOTICE.txt)。本项目与阿里云盘、OpenList 及所提到的播放器没有官方隶属关系。

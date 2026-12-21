@@ -45,8 +45,6 @@ internal data class CloudColors(
     val video get() = brand
     val subtitle get() = success
     val unmatched get() = CloudTone(meta, inset, body)
-    // 扫码区域必须始终保留白色静区，不能跟随深色表面反转。
-    val qrBackground get() = Color.White
     val folderHighlight get() = Color.White
 }
 

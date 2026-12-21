@@ -53,7 +53,6 @@ internal object CloudSize {
     val dialogWidth = 452.dp
     val dialogHeight = 760.dp
     val loginWidth = 480.dp
-    val qrSize = 218.dp
     val illustrationWidth = 184.dp
     val emptyIcon = 64.dp
     val minTouch = 48.dp

@@ -4,13 +4,9 @@
     <string name="task_apply">正在批量整理</string>
     <string name="task_restore">正在处理历史记录</string>
     <string name="task_cancelled">任务已取消</string>
-    <string name="task_complete">处理完成</string>
     <string name="task_interrupted">任务曾中断，请在历史中核对已执行的操作。</string>
     <string name="task_preparing">正在读取目录与准备任务…</string>
-    <string name="task_summary">成功 %1$d · 失败 %2$d · 跳过 %3$d</string>
     <string name="task_progress">正在处理 %1$d / %2$d</string>
-    <string name="task_notify">通知未开启，仍会继续处理。可在系统设置中开启进度提醒。</string>
-    <string name="task_enable">通知设置</string>
     <string name="task_stopping">正在停止，已完成的改动保留在历史中。</string>
     <string name="drive_find">搜索文件或文件夹</string>
     <string name="drive_find_all">全部网盘</string>

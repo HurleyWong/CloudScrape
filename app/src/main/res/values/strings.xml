@@ -115,9 +115,9 @@
     <string name="choose_folder">Choose a local folder</string>
     <string name="connect_library">Connect your library</string>
     <string name="connect_intro">Choose your movies and shows. Review every change before you apply it.</string>
-    <string name="grant_hint">Your drive opens here after approval. Local access only changes files in the chosen folder.</string>
+    <string name="grant_hint">OpenList connects to your resource drive with profile and full file read/write access. Authorization and renewal use api.oplist.org.</string>
     <string name="grant_hint_registered">Authorize AliPan or choose a local folder separately.</string>
-    <string name="alipan_missing">AliPan is unavailable</string>
+    <string name="alipan_missing">Install and sign in to AliPan first, or use an existing OpenList grant.</string>
     <string name="picker_missing">File picker unavailable</string>
     <string name="picker_missing_help">Enable the system file picker and try again.</string>
     <string name="local_folder">Local folder</string>
@@ -127,22 +127,20 @@
     <string name="ol_scope">AliPan grants OpenList access to your basic profile and read/write access to all files. The drive choice only controls what you see.</string>
     <string name="ol_privacy">The third-party service api.oplist.org handles authorization and token refresh. Credentials are stored on this device. Continue only if you trust it.</string>
     <string name="ol_start">Agree and open AliPan</string>
-    <string name="ol_scan">Agree and use QR code</string>
     <string name="ol_alternative">Other options · OpenList</string>
     <string name="ol_web">Open OpenList authorization ↗</string>
     <string name="ol_manual_hint">Select AliPan app login with the built-in configuration. Paste only the Refresh Token from that page. Keep it private and clear your clipboard afterwards.</string>
     <string name="ol_mount">Agree and connect</string>
     <string name="ol_back">Back to app authorization</string>
     <string name="ol_wait_title">Approve access</string>
-    <string name="ol_wait">Waiting for AliPan</string>
-    <string name="ol_scanned">Scanned · Confirm in AliPan</string>
-    <string name="ol_no_link">This client did not accept the link. Scan to continue.</string>
-    <string name="ol_step">After approval, return here and wait. If only the home screen opens, use the AliPan scanner to select a screenshot from your gallery, or scan with another signed-in phone.</string>
-    <string name="ol_safety">Check that the grant is for OpenList. Keep the QR code private and delete any screenshot afterwards.</string>
-    <string name="ol_open">Open AliPan to scan</string>
-    <string name="ol_another">Switch method or start over</string>
+    <string name="ol_wait">Waiting for AliPan approval</string>
+    <string name="ol_confirm">Confirm access for OpenList in AliPan</string>
+    <string name="ol_no_link">This version of AliPan cannot open the approval page. Update AliPan or choose another method.</string>
+    <string name="ol_step">Check that the request is for OpenList. Your files load automatically after approval. If AliPan stays open, press Back once.</string>
+    <string name="ol_open">Reopen approval page</string>
+    <string name="ol_another">Choose a drive or another method</string>
     <string name="ol_loading">Reading your cloud drive…</string>
-    <string name="ol_request">Requesting a one-time code…</string>
+    <string name="ol_request">Connecting to OpenList…</string>
     <string name="ol_revoke">This removes the local OpenList mount and keeps your files. To revoke access, remove OpenList in AliPan authorization settings.</string>
     <string name="more_actions">More actions</string>
     <string name="manual_rename">Rename</string>
@@ -212,4 +210,5 @@
     <string name="backup_connect">Connect a drive or local folder first</string>
     <string name="backup_offline">Manual import and export only</string>
     <string name="reauth_notice">Your existing link is kept until verification. Use the same account and drive.</string>
+    <string name="ol_options">Drive and sign-in options</string>
 </resources>
