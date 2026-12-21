@@ -1,0 +1,43 @@
+<resources>
+    <string name="task_channel">Library tasks</string>
+    <string name="task_scan">Identifying media</string>
+    <string name="task_apply">Organizing files</string>
+    <string name="task_restore">Processing changes</string>
+    <string name="task_cancelled">Task cancelled</string>
+    <string name="task_complete">Processing complete</string>
+    <string name="task_interrupted">Task interrupted. Check recorded changes in History.</string>
+    <string name="task_preparing">Preparing files…</string>
+    <string name="task_summary">Succeeded %1$d · Failed %2$d · Skipped %3$d</string>
+    <string name="task_progress">Processing %1$d / %2$d</string>
+    <string name="task_notify">Processing continues. Enable notifications in system settings to see progress.</string>
+    <string name="task_enable">Notification settings</string>
+    <string name="task_stopping">Stopping. Completed changes will remain in History.</string>
+    <string name="drive_find">Search files or folders</string>
+    <string name="drive_find_all">Entire drive</string>
+    <string name="drive_find_here">Current folder</string>
+    <string name="drive_find_here_help">Only items immediately inside this folder</string>
+    <string name="drive_find_help">Search the connected drive by name</string>
+    <string name="drive_finding">Searching</string>
+    <string name="drive_empty">No results</string>
+    <string name="drive_empty_hint">Try another keyword or scope</string>
+    <string name="drive_retry">Try again</string>
+    <string name="drive_find_clear">Clear query</string>
+    <string name="drive_found">Results · %1$d</string>
+    <string name="drive_find_reauth">Session expired. Reauthorize in Settings.</string>
+    <string name="drive_find_partial">Search paused. Showing results so far.</string>
+    <string name="select_total">Selected %1$d / %2$d</string>
+    <string name="select_toggle">Select all</string>
+    <string name="select_none">Clear all</string>
+    <string name="select_invert">Invert</string>
+    <string name="select_preview">Select items to apply · Use the pencil to edit</string>
+    <string name="select_run">Apply (%1$d)</string>
+    <string name="select_edit">Edit match</string>
+    <string name="select_filtered">Applies to this filter</string>
+    <string name="result_undo">Undo</string>
+    <plurals name="result_confirm">
+        <item quantity="one">Undo %1$d change in this batch?</item>
+        <item quantity="other">Undo %1$d changes in this batch?</item>
+    </plurals>
+    <string name="result_uncertain">Unfinished changes will be checked by ID. Already restored items will be skipped.</string>
+    <string name="task_no_media">No supported videos found</string>
+</resources>

@@ -1,0 +1,8 @@
+<resources>
+    <!-- Match the initial window to the Compose surface before the first frame. -->
+    <color name="cloud_window">#111216</color>
+    <style name="CloudWindow" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/cloud_window</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

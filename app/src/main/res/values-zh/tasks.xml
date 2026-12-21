@@ -1,0 +1,42 @@
+<resources>
+    <string name="task_channel">文件整理进度</string>
+    <string name="task_scan">正在识别媒体</string>
+    <string name="task_apply">正在批量整理</string>
+    <string name="task_restore">正在处理历史记录</string>
+    <string name="task_cancelled">任务已取消</string>
+    <string name="task_complete">处理完成</string>
+    <string name="task_interrupted">任务曾中断，请在历史中核对已执行的操作。</string>
+    <string name="task_preparing">正在读取目录与准备任务…</string>
+    <string name="task_summary">成功 %1$d · 失败 %2$d · 跳过 %3$d</string>
+    <string name="task_progress">正在处理 %1$d / %2$d</string>
+    <string name="task_notify">通知未开启，仍会继续处理。可在系统设置中开启进度提醒。</string>
+    <string name="task_enable">通知设置</string>
+    <string name="task_stopping">正在停止，已完成的改动保留在历史中。</string>
+    <string name="drive_find">搜索文件或文件夹</string>
+    <string name="drive_find_all">全部网盘</string>
+    <string name="drive_find_here">当前目录</string>
+    <string name="drive_find_here_help">仅搜索当前目录的直接子项</string>
+    <string name="drive_find_help">输入名称关键词，搜索当前连接的网盘</string>
+    <string name="drive_finding">正在搜索</string>
+    <string name="drive_empty">没有找到匹配项</string>
+    <string name="drive_empty_hint">更换关键词或搜索范围试试</string>
+    <string name="drive_retry">重新搜索</string>
+    <string name="drive_find_clear">清空搜索内容</string>
+    <string name="drive_found">找到 %1$d 项</string>
+    <string name="drive_find_reauth">授权已过期，请到设置重新授权</string>
+    <string name="drive_find_partial">搜索已暂停，以下为已找到的结果。</string>
+    <string name="select_total">已选 %1$d / %2$d 项</string>
+    <string name="select_toggle">全选</string>
+    <string name="select_none">取消全选</string>
+    <string name="select_invert">反选</string>
+    <string name="select_preview">勾选要执行的项目 · 点铅笔纠偏</string>
+    <string name="select_run">开始执行 (%1$d)</string>
+    <string name="select_edit">手动纠偏</string>
+    <string name="select_filtered">对当前筛选结果操作</string>
+    <string name="result_undo">撤销</string>
+    <plurals name="result_confirm">
+        <item quantity="other">确认撤销本批次的 %1$d 项修改？</item>
+    </plurals>
+    <string name="result_uncertain">将按文件 ID 核验未完成的项目，已恢复的项目不再处理。</string>
+    <string name="task_no_media">未找到可识别的视频文件</string>
+</resources>

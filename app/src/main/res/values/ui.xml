@@ -1,0 +1,5 @@
+<resources>
+    <string name="ui_scrape">Matching and naming</string>
+    <string name="ui_general">General</string>
+    <string name="ui_backup">Backup and restore</string>
+</resources>

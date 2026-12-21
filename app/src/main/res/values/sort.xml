@@ -1,0 +1,20 @@
+<resources>
+    <string name="sort_title">Sort by</string>
+    <string name="sort_name">Name</string>
+    <string name="sort_created">Date created</string>
+    <string name="sort_updated">Date modified</string>
+    <string name="sort_size">File size</string>
+    <string name="sort_type">File type</string>
+    <string name="sort_asc">Ascending</string>
+    <string name="sort_desc">Descending</string>
+    <string name="sort_folders_first">Folders first</string>
+    <string name="sort_done">Done</string>
+    <string name="sort_toggle_direction">Reverse sort direction</string>
+    <string name="sort_missing_created">Creation dates are unavailable here. Items are sorted by name.</string>
+    <string name="sort_missing_updated">Modification dates are unavailable here. Items are sorted by name.</string>
+    <string name="sort_save_failed">Could not save the sort order. Check device storage and try again.</string>
+    <plurals name="sort_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+</resources>

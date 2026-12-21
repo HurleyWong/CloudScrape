@@ -1,0 +1,10 @@
+beforeSettings { s ->
+    s.pluginManagement.repositories {
+        maven { url = 'https://maven.aliyun.com/repository/google'; content {includeGroupByRegex 'com[.]android.*'; includeGroupByRegex 'androidx.*'; includeGroupByRegex 'com[.]google[.]testing.*'} }
+        maven { url = 'https://maven.aliyun.com/repository/central' }
+    }
+    s.dependencyResolutionManagement.repositories {
+        maven { url = 'https://maven.aliyun.com/repository/google'; content {includeGroupByRegex 'androidx.*'; includeGroupByRegex 'com[.]android.*'} }
+        maven { url = 'https://maven.aliyun.com/repository/central' }
+    }
+}

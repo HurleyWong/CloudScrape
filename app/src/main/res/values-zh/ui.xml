@@ -1,0 +1,5 @@
+<resources>
+    <string name="ui_scrape">刮削与命名</string>
+    <string name="ui_general">通用设置</string>
+    <string name="ui_backup">备份与恢复</string>
+</resources>

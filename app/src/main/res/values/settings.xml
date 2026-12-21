@@ -1,0 +1,18 @@
+<resources>
+    <string name="settings_drive">Storage and data</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_light">Light</string>
+    <string name="settings_dark">Dark</string>
+    <string name="settings_auto_hint">Follows your device. Current theme: %1$s.</string>
+    <string name="settings_fixed_hint">Applies to every screen and stays the same when your device theme changes.</string>
+    <string name="settings_tmdb">TMDB settings</string>
+    <string name="settings_configured">Configured</string>
+    <string name="settings_not_set">Not set</string>
+    <string name="settings_unlinked">Not linked</string>
+    <string name="settings_expired">Expired</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_unsaved">Discard unsaved changes?</string>
+    <string name="settings_discard">Discard</string>
+    <string name="settings_keep">Keep editing</string>
+    <string name="settings_saved">Settings saved</string>
+</resources>

@@ -1,0 +1,19 @@
+<resources>
+    <string name="sort_title">排序方式</string>
+    <string name="sort_name">名称</string>
+    <string name="sort_created">创建时间</string>
+    <string name="sort_updated">修改时间</string>
+    <string name="sort_size">文件大小</string>
+    <string name="sort_type">文件类型</string>
+    <string name="sort_asc">升序</string>
+    <string name="sort_desc">降序</string>
+    <string name="sort_folders_first">文件夹置顶</string>
+    <string name="sort_done">完成</string>
+    <string name="sort_toggle_direction">反转排序方向</string>
+    <string name="sort_missing_created">此目录未提供创建时间，按名称排列。</string>
+    <string name="sort_missing_updated">此目录未提供修改时间，按名称排列。</string>
+    <string name="sort_save_failed">排序偏好保存失败，请检查本机存储空间后重试。</string>
+    <plurals name="sort_items">
+        <item quantity="other">共 %1$d 项</item>
+    </plurals>
+</resources>

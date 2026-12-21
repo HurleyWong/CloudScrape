@@ -1,0 +1,6 @@
+<full-backup-content>
+        <include domain="database" path="."/>
+        <include domain="sharedpref" path="."/>
+        <exclude domain="sharedpref" path="cloud_secrets.xml"/>
+        <exclude domain="sharedpref" path="__androidx_security_crypto_encrypted_file_pref__.xml"/>
+</full-backup-content>

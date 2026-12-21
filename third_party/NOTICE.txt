@@ -1,0 +1,12 @@
+OpenList v4.2.10 | Copyright The OpenList Projects Contributors
+GNU Affero General Public License v3.0. See LICENSE in this folder.
+Unmodified Android arm64 executable, distributed separately from the Kotlin application code.
+CloudScrape is an independent client. It is not an official app of OpenList or AliPan.
+Release archive https://github.com/OpenListTeam/OpenList/releases/download/v4.2.10/openlist-android-arm64.tar.gz
+Archive SHA-256 6ffd22d4628f1f85aab09586dac83a57c905e95407e0f552207b48c5cd5126e7
+Executable SHA-256 563d31c3d56bf35ba51aa76b6146fafec8c03f404b76fcf52aa2a0b67dc99aae
+Corresponding upstream sources, build scripts and release
+https://github.com/OpenListTeam/OpenList/tree/7c26f1012c2951441233dce4ef309753fc76165d
+https://github.com/OpenListTeam/OpenList-Frontend/tree/v4.2.10
+https://github.com/OpenListTeam/OpenList/releases/tag/v4.2.10
+See third_party in the accompanying CloudScrape source package.

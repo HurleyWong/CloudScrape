@@ -1,0 +1,18 @@
+<resources>
+    <string name="settings_drive">网盘与数据</string>
+    <string name="settings_appearance">外观模式</string>
+    <string name="settings_light">日间模式</string>
+    <string name="settings_dark">暗色模式</string>
+    <string name="settings_auto_hint">外观将随系统自动切换，当前使用%1$s。</string>
+    <string name="settings_fixed_hint">已应用到所有页面，系统外观变化时保持不变。</string>
+    <string name="settings_tmdb">TMDB 配置</string>
+    <string name="settings_configured">已配置</string>
+    <string name="settings_not_set">未配置</string>
+    <string name="settings_unlinked">未关联</string>
+    <string name="settings_expired">授权已过期</string>
+    <string name="settings_back">返回</string>
+    <string name="settings_unsaved">放弃未保存的修改？</string>
+    <string name="settings_discard">放弃修改</string>
+    <string name="settings_keep">继续编辑</string>
+    <string name="settings_saved">设置已保存</string>
+</resources>
