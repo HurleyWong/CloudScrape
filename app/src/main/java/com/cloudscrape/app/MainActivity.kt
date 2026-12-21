@@ -10,6 +10,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import com.cloudscrape.app.ui.*
 import java.util.Locale
+import androidx.lifecycle.lifecycleScope
+import com.cloudscrape.app.update.UpdateFiles
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.CompositionLocalProvider
 import com.cloudscrape.app.ui.theme.AppearanceSettings
 import com.cloudscrape.app.ui.theme.LocalAppearance
@@ -35,6 +39,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         handleCallback(intent)
+        if (savedInstanceState == null) lifecycleScope.launch(Dispatchers.IO) {
+            UpdateFiles(applicationContext).clearInstalled()
+        }
         // Compose supplies the surface below the navigation bar. Avoid a second
         // contrast scrim derived from the device theme when the user overrides it.
         enableEdgeToEdge(navigationBarStyle = SystemBarStyle.light(

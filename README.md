@@ -2,13 +2,21 @@
 
 为 Android 和折叠屏设计的影视库整理工具。连接阿里云盘或选择本地目录，用 TMDB 识别电影、剧集与动漫，在动手改名之前核对每个文件的目标名称和路径。
 
-**[下载 v1.7.1 正式版 APK](https://github.com/HurleyWong/CloudScrape/releases/download/v1.7.1/CloudScrape-1.7.1-release.apk)** · [正式发布记录](https://github.com/HurleyWong/CloudScrape/releases) · [从源码构建](#从源码构建)
+**[下载 v1.7.2 正式版 APK](https://github.com/HurleyWong/CloudScrape/releases/download/v1.7.2/CloudScrape-1.7.2-release.apk)** · [正式发布记录](https://github.com/HurleyWong/CloudScrape/releases) · [从源码构建](#从源码构建)
 
 Android 8.0 及以上 · 推荐 ARM64 设备 · Kotlin / Jetpack Compose / Material 3 · 中文 / English
 
 > **从调试版迁移**　正式版与原调试版包名相同、签名不同，无法直接覆盖安装。先在「历史」导出 JSON 并把文件保存到应用外，核对备份和未完成批次，另行保存配置。卸载旧版会清除私有数据。安装正式版后重新授权同一网盘空间，再恢复历史。历史 JSON 不包含登录令牌或 API 密钥。后续升级请使用相同签名的正式版。
 
-## 1.7.1 使用说明
+## 应用内更新
+
+首次使用请手动安装 **1.7.2**。已安装 1.7.1 正式版可直接覆盖，无需卸载。后续打开「设置 → 通用设置 → 检查更新」，应用会查询本仓库的 [GitHub 最新正式版](https://github.com/HurleyWong/CloudScrape/releases/latest)。检查和下载均由用户发起。
+
+1. 发现新版本后点「后台下载」。下载进度仅在应用内展示，离开页面后仍会继续。可以暂停、切换下载方式并继续。断网或系统中断时会保留已写入的部分，按系统调度重试。多次失败后可手动续传。服务器不支持断点续传时将重新下载。
+2. 默认从 GitHub 直连。网络不佳时可选择「优先使用下载镜像」。第三方服务 gh-proxy.com 会接收下载请求及网络地址，下载出错会尝试 GitHub。若 GitHub API 连接失败或限流，启用镜像后重新检查可尝试通过镜像读取版本清单。镜像可能缓存旧版本或暂时不可用。更新请求不会携带网盘凭证、文件名或 TMDB 密钥。
+3. 下载完成后自动核对文件大小、SHA-256、包名、版本和与当前应用一致的签名。点「安装更新」后由 Android 确认。首次使用可能需要允许此来源安装应用。更新成功后，下次启动将自动清理旧安装包。
+
+## 1.7.2 使用说明
 
 - **首次授权**　请先安装并登录阿里云盘。点「添加阿里云盘」会尝试在阿里云盘客户端直接打开 OpenList 的授权页，默认挂载资源库。若要使用备份盘，先点「选择空间或其他授权方式」。请核对授权对象与读写范围后再确认。
 - **回到网盘**　确认后应用会自动检查授权结果，验证并读取根目录。客户端若保留前台，请按一次返回。若只打开了阿里云盘首页，可返回后点「重新打开授权页」。不支持直达的客户端仍可通过其他方式填写已有 OpenList 授权。无需在刮刮乐中扫描或保存二维码。
@@ -81,3 +89,8 @@ apksigner verify --verbose --print-certs CloudScrape-release.apk
 CloudScrape 是独立客户端。OpenList 组件及对应源码、许可证和版本校验信息见 [第三方声明](third_party/NOTICE.txt)。本项目与阿里云盘、OpenList 及所提到的播放器没有官方隶属关系。
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+
+### 发布后续补丁
+
+同步递增 `versionCode` 与 `versionName`，用原签名生成 `CloudScrape-X.Y.Z-release.apk`。对签名后的文件运行 `python3 scripts/update-manifest.py CloudScrape-X.Y.Z-release.apk`，并在同一 GitHub 正式版 `vX.Y.Z` 下上传 APK、SHA-256 校验文件和生成的 `CloudScrape-update.json`。将其设为最新正式版。应用正常检查时使用 [GitHub Releases API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) 提供的安装包摘要。JSON 清单用于启用镜像时的备用查询。

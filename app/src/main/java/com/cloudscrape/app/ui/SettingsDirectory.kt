@@ -25,6 +25,7 @@ internal enum class SettingsPage(val route: String, val title: Int, val icon: Im
     NAMES("settings/templates", R.string.label_naming_templates, Icons.Outlined.DriveFileRenameOutline, true),
     ORGANIZE("settings/organize", R.string.label_organize, Icons.Outlined.Tune, true),
     APPEARANCE("settings/appearance", R.string.settings_appearance, Icons.Outlined.Contrast),
+    UPDATE("settings/update", R.string.up_check, Icons.Outlined.SystemUpdate),
     LANGUAGE("settings/language", R.string.label_app_language, Icons.Outlined.Language)
 }
 
@@ -73,6 +74,8 @@ internal fun SettingsDirectory(vm: LibraryViewModel, s: State, wide: Boolean, op
             MenuRow(SettingsPage.APPEARANCE, open, appearanceName(LocalAppearance.current.mode))
             Separator()
             MenuRow(SettingsPage.LANGUAGE, open, languageName(currentLanguage()))
+            Separator()
+            MenuRow(SettingsPage.UPDATE, open, "v" + com.cloudscrape.app.BuildConfig.VERSION_NAME)
         }
     }
     Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState())

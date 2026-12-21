@@ -180,6 +180,7 @@ internal fun SettingsScreen(
                 }
                 SettingsPage.BACKUP -> HistoryBackupCard(vm, s, stringResource(R.string.ui_backup))
                 SettingsPage.APPEARANCE -> AppearanceScreen()
+                SettingsPage.UPDATE -> UpdateScreen()
                 SettingsPage.LANGUAGE -> {
                     val current = currentLanguage()
                     Block(Modifier.selectableGroup()) {

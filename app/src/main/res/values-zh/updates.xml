@@ -1,0 +1,30 @@
+<resources>
+    <string name="up_check">检查更新</string>
+    <string name="up_current">当前版本 v%1$s</string>
+    <string name="up_checking">正在检查 GitHub 正式版…</string>
+    <string name="up_latest">已是最新版本</string>
+    <string name="up_new">发现新版本 v%1$s</string>
+    <string name="up_again">重新检查</string>
+    <string name="up_download">后台下载 · %1$.1f MB</string>
+    <string name="up_pause">暂停下载</string>
+    <string name="up_resume">继续下载</string>
+    <string name="up_ready">安装包已通过完整性与签名校验</string>
+    <string name="up_install">安装更新</string>
+    <string name="up_verify">正在校验安装包…</string>
+    <string name="up_wait">等待联网或系统调度，将自动续传</string>
+    <string name="up_progress">%1$.1f / %2$.1f MB　%3$d%%</string>
+    <string name="up_direct">GitHub 直连</string>
+    <string name="up_proxy">镜像下载</string>
+    <string name="up_mirror">优先使用下载镜像</string>
+    <string name="up_hint">开启后通过第三方 gh-proxy.com 下载，失败时尝试直连。GitHub 接口不可用时，也会通过镜像查询版本。</string>
+    <string name="up_continue">离开此页后仍会下载。暂停后可切换下载方式并续传。</string>
+    <string name="up_permission">安装时如有系统提示，请允许刮刮乐安装应用，再返回继续。</string>
+    <string name="up_notes">查看 GitHub 发布说明</string>
+    <string name="up_limit">GitHub 请求过于频繁，请稍后再试或开启镜像。</string>
+    <string name="up_offline">暂时无法连接更新服务，请检查网络或切换镜像后重试。</string>
+    <string name="up_invalid">未找到可验证的正式安装包，请查看 GitHub 发布页。</string>
+    <string name="up_failed">下载中断，已保留进度。请检查网络或切换镜像后重试。</string>
+    <string name="up_space">手机存储空间不足，请清理空间后继续。</string>
+    <string name="up_integrity">安装包校验失败，已阻止安装。请切换下载方式后重试。</string>
+    <string name="up_no_installer">无法启动安装，请检查安装权限或从 GitHub 发布页手动安装。</string>
+</resources>

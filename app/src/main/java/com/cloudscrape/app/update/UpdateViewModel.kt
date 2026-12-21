@@ -1,0 +1,137 @@
+package com.cloudscrape.app.update
+
+import android.app.Application
+import androidx.core.content.edit
+import java.io.IOException
+import android.content.Intent
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.work.ExistingWorkPolicy
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import com.cloudscrape.app.BuildConfig
+import com.cloudscrape.app.R
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+
+internal data class UpdateState(
+    val release: Release? = null, val checking: Boolean = true,
+    val mirror: Boolean = false, val running: Boolean = false, val waiting: Boolean = false,
+    val bytes: Long = 0, val ready: Boolean = false, val installing: Boolean = false,
+    val error: Int? = null, val usingMirror: Boolean = false
+)
+
+internal class UpdateViewModel(app: Application) : AndroidViewModel(app) {
+    private val prefs = app.getSharedPreferences("ui", 0)
+    private val files = UpdateFiles(app)
+    private val manager = WorkManager.getInstance(app)
+    private val work = manager.getWorkInfosForUniqueWorkFlow(UPDATE_WORK)
+    private val mutable = MutableStateFlow(UpdateState(mirror = prefs.getBoolean("updateMirror", false)))
+    val state = mutable.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val cached = withContext(Dispatchers.IO) { files.cached() }
+            mutable.update { it.copy(release = cached) }
+            val initial = work.first()
+            display(initial)
+            if (!state.value.running && !state.value.ready) checkNow()
+            else mutable.update { it.copy(checking = false) }
+            work.collect { display(it) }
+        }
+    }
+
+    private suspend fun display(list: List<WorkInfo>) {
+        val r = state.value.release ?: return
+        val info = list.firstOrNull { r.digest in it.tags && !it.state.isFinished }
+            ?: list.firstOrNull { r.digest in it.tags }
+        val active = info != null && !info.state.isFinished
+        val (ready, bytes) = withContext(Dispatchers.IO) {
+            (files.apk(r).length() == r.size) to files.part(r).length()
+        }
+        if (r != state.value.release) return
+        val failure = if (info?.state == WorkInfo.State.FAILED) when (info.outputData.getString("error")) {
+            "space" -> R.string.up_space
+            "integrity" -> R.string.up_integrity
+            else -> R.string.up_failed
+        } else null
+        mutable.update { it.copy(ready = ready, bytes = if (ready) r.size else bytes, running = active,
+            waiting = active && info?.state != WorkInfo.State.RUNNING,
+            usingMirror = info?.progress?.getBoolean("mirror", it.mirror) ?: it.mirror,
+            error = if (active || ready) null else failure ?: it.error) }
+    }
+
+    fun mirror(enabled: Boolean) {
+        prefs.edit { putBoolean("updateMirror", enabled) }
+        mutable.update { it.copy(mirror = enabled) }
+    }
+
+    fun checkNow() {
+        val s = state.value
+        if (s.running || s.installing) return
+        mutable.update { it.copy(checking = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val release = withContext(Dispatchers.IO) {
+                    val candidate = latestRelease(s.mirror)
+                    // A stale mirror must not discard a newer verified or partial download.
+                    require(s.release?.newerThan(candidate.version) != true)
+                    candidate.takeIf { it.newerThan(BuildConfig.VERSION_NAME) }
+                }
+                withContext(Dispatchers.IO) { files.retain(release) }
+                mutable.update { it.copy(release = release, bytes = 0, ready = false) }
+                display(work.first())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                mutable.update { it.copy(error = when (e) {
+                    is RateLimit -> R.string.up_limit
+                    is IOException -> R.string.up_offline
+                    else -> R.string.up_invalid
+                }) }
+            } finally {
+                mutable.update { it.copy(checking = false) }
+            }
+        }
+    }
+
+    fun start() {
+        val s = state.value
+        val release = s.release ?: return
+        if (s.running || s.checking || s.ready) return
+        mutable.update { it.copy(running = true, waiting = true, error = null) }
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    manager.enqueueUniqueWork(UPDATE_WORK, ExistingWorkPolicy.KEEP,
+                        downloadRequest(release, s.mirror)).result.get()
+                }
+            } catch (e: Exception) {
+                mutable.update { it.copy(running = false, waiting = false, error = R.string.up_failed) }
+            }
+        }
+    }
+
+    fun pause() { manager.cancelUniqueWork(UPDATE_WORK) }
+
+    fun install(open: (Intent) -> Unit) {
+        val r = state.value.release ?: return
+        if (!state.value.ready || state.value.installing) return
+        mutable.update { it.copy(installing = true, error = null) }
+        viewModelScope.launch {
+            try {
+                open(withContext(Dispatchers.IO) { files.installer(r) })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IntegrityError) {
+                mutable.update { it.copy(ready = false, bytes = 0, error = R.string.up_integrity) }
+            } catch (e: Exception) {
+                installFailed()
+            } finally {
+                mutable.update { it.copy(installing = false) }
+            }
+        }
+    }
+
+    fun installFailed() { mutable.update { it.copy(error = R.string.up_no_installer) } }
+}

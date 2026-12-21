@@ -1,0 +1,30 @@
+<resources>
+    <string name="up_check">Check for updates</string>
+    <string name="up_current">Installed v%1$s</string>
+    <string name="up_checking">Checking GitHub releases…</string>
+    <string name="up_latest">You are up to date</string>
+    <string name="up_new">Update available · v%1$s</string>
+    <string name="up_again">Check again</string>
+    <string name="up_download">Download in background · %1$.1f MB</string>
+    <string name="up_pause">Pause download</string>
+    <string name="up_resume">Resume download</string>
+    <string name="up_ready">Package integrity and signature verified</string>
+    <string name="up_install">Install update</string>
+    <string name="up_verify">Verifying package…</string>
+    <string name="up_wait">Waiting for a connection or system scheduling. Download will resume automatically.</string>
+    <string name="up_progress">%1$.1f / %2$.1f MB　%3$d%%</string>
+    <string name="up_direct">GitHub</string>
+    <string name="up_proxy">Mirror</string>
+    <string name="up_mirror">Prefer download mirror</string>
+    <string name="up_hint">Use third-party gh-proxy.com for downloads, with GitHub as fallback. If the GitHub API is unavailable, check versions via the mirror too.</string>
+    <string name="up_continue">Downloads continue in the background. Pause to switch sources and resume.</string>
+    <string name="up_permission">If prompted, allow installs from this app and return to continue.</string>
+    <string name="up_notes">View release notes on GitHub</string>
+    <string name="up_limit">GitHub rate limit reached. Try later or enable the mirror.</string>
+    <string name="up_offline">Cannot reach the update service. Check your connection or switch sources.</string>
+    <string name="up_invalid">No verifiable stable APK found. Check the release on GitHub.</string>
+    <string name="up_failed">Download interrupted. Progress saved. Check the connection or switch sources.</string>
+    <string name="up_space">Free some storage space and resume.</string>
+    <string name="up_integrity">Package verification failed. Installation blocked. Switch sources and retry.</string>
+    <string name="up_no_installer">Cannot start installation. Check permissions or install from GitHub.</string>
+</resources>
