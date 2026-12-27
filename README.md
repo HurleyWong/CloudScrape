@@ -102,4 +102,6 @@ This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 ### 发布后续补丁
 
-同步递增 `versionCode` 与 `versionName`，用原签名生成 `CloudScrape-X.Y.Z-release.apk`。对签名后的文件运行 `python3 scripts/update-manifest.py CloudScrape-X.Y.Z-release.apk`，并在同一 GitHub 正式版 `vX.Y.Z` 下上传 APK、SHA-256 校验文件和生成的 `CloudScrape-update.json`。将其设为最新正式版。应用正常检查时使用 [GitHub Releases API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) 提供的安装包摘要。JSON 清单用于启用镜像时的备用查询。
+已内置 GitHub Actions 自动发版工作流（`.github/workflows/release.yml`）。只需同步递增 `app/build.gradle.kts` 中的 `versionCode` 与 `versionName`，可选添加 `docs/release-notes/vX.Y.Z.md`，提交后推送对应 Tag（如 `git tag v1.8.2 && git push origin v1.8.2`），GitHub Actions 即会在云端自动完成测试、Lint、原证书签名、证书指纹比对、生成 `.sha256` 与 `CloudScrape-update.json` 并发布为最新正式版。
+
+如需本地手动打包，可用原签名生成 `CloudScrape-X.Y.Z-release.apk`，运行 `python3 scripts/update-manifest.py CloudScrape-X.Y.Z-release.apk`，并将 APK、SHA-256 与 `CloudScrape-update.json` 上传至同一正式版 `vX.Y.Z`。应用正常检查时使用 [GitHub Releases API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) 提供的安装包摘要，JSON 清单用于启用镜像时的备用查询。
