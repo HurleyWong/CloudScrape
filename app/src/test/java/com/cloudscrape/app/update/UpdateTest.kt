@@ -117,4 +117,13 @@ class UpdateTest {
         Transfer().fetch(release, part, url) {}
         assertEquals(0, mock.requestCount)
     }
+
+    @Test fun integrityReasonsAndJarFallbackAreSafe() {
+        assertEquals("integrity", IntegrityError(IntegrityReason.HASH).reason.code)
+        assertEquals("integrity_sig", IntegrityError(IntegrityReason.SIGNATURE).reason.code)
+        assertEquals("integrity_archive", IntegrityError(IntegrityReason.ARCHIVE).reason.code)
+        assertEquals("integrity_ver", IntegrityError(IntegrityReason.VERSION).reason.code)
+        assertEquals(emptySet<String>(), jarSignerDigests(folder.newFile("not-a-jar.apk")))
+        assertEquals("bef57ec7f53a6d40beb640a780a639c83bc29ac8a9816f1fc6c5c6dcd93c4721", sha256Hex("abcdef".toByteArray()))
+    }
 }

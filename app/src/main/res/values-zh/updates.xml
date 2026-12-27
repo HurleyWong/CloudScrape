@@ -25,6 +25,9 @@
     <string name="up_invalid">未找到可验证的正式安装包，请查看 GitHub 发布页。</string>
     <string name="up_failed">下载中断，已保留进度。请检查网络或切换镜像后重试。</string>
     <string name="up_space">手机存储空间不足，请清理空间后继续。</string>
-    <string name="up_integrity">安装包校验失败，已阻止安装。请切换下载方式后重试。</string>
+    <string name="up_integrity">安装包哈希校验失败，文件可能已损坏。请切换下载方式后重试。</string>
+    <string name="up_integrity_sig">安装包签名与当前已安装版本不一致（例如调试版无法直接覆盖正式版）。请先在历史页导出备份、卸载旧版，再从 GitHub 发布页安装正式版。</string>
+    <string name="up_integrity_archive">无法解析下载的安装包信息，请重新下载或从 GitHub 发布页手动安装。</string>
+    <string name="up_integrity_ver">安装包版本信息与发布清单不符，已阻止安装。</string>
     <string name="up_no_installer">无法启动安装，请检查安装权限或从 GitHub 发布页手动安装。</string>
 </resources>

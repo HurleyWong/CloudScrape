@@ -18,7 +18,27 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import java.util.jar.JarFile
+
+internal fun sha256Hex(bytes: ByteArray): String =
+    MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+/** Fallback for Android OEM ROMs where getPackageArchiveInfo omits signingInfo. */
+internal fun jarSignerDigests(file: File): Set<String> = runCatching {
+    JarFile(file, true).use { jar ->
+        val manifest = jar.getJarEntry("AndroidManifest.xml") ?: return emptySet()
+        jar.getInputStream(manifest).use { input ->
+            val buf = ByteArray(16384)
+            while (input.read(buf) >= 0) { /* drain to trigger JAR signature verification */ }
+        }
+        val certs = manifest.certificates?.toList()
+            ?: manifest.codeSigners?.mapNotNull { it.signerCertPath?.certificates?.firstOrNull() }
+            ?: emptyList()
+        certs.mapTo(linkedSetOf()) { sha256Hex(it.encoded) }
+    }
+}.getOrDefault(emptySet())
 
 internal const val UPDATE_WORK = "cloudscrape.apk"
 private val writer = Mutex()
@@ -56,15 +76,36 @@ internal class UpdateFiles(private val app: Context) {
     @Suppress("DEPRECATION")
     fun verifyPackage(r: Release, file: File) {
         val manager = app.packageManager
-        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
-        fun PackageInfo.signers() = if (Build.VERSION.SDK_INT >= 28)
-            signingInfo?.apkContentsSigners.orEmpty().toSet() else signatures.orEmpty().toSet()
+        // Combine GET_SIGNING_CERTIFICATES and GET_SIGNATURES to avoid AOSP/OEM bugs
+        // (#159537841 / #243324820) where getPackageArchiveInfo returns null signingInfo.
+        val flags = if (Build.VERSION.SDK_INT >= 28)
+            PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
+        else PackageManager.GET_SIGNATURES
+        fun PackageInfo.signerDigests(): Set<String> {
+            val raw = buildList {
+                if (Build.VERSION.SDK_INT >= 28) {
+                    signingInfo?.let { info ->
+                        val certs = if (info.hasMultipleSigners()) info.apkContentsSigners
+                        else info.signingCertificateHistory
+                        if (!certs.isNullOrEmpty()) addAll(certs)
+                        else info.apkContentsSigners?.let(::addAll)
+                    }
+                }
+                if (isEmpty()) signatures?.let(::addAll)
+            }
+            return raw.mapTo(linkedSetOf()) { sha256Hex(it.toByteArray()) }
+        }
         fun PackageInfo.code() = if (Build.VERSION.SDK_INT >= 28) longVersionCode else versionCode.toLong()
         val installed = manager.getPackageInfo(app.packageName, flags)
-        val candidate = manager.getPackageArchiveInfo(file.absolutePath, flags) ?: throw IntegrityError()
+        val candidate = manager.getPackageArchiveInfo(file.absolutePath, flags)
+            ?: throw IntegrityError(IntegrityReason.ARCHIVE)
         if (candidate.packageName != app.packageName || candidate.versionName != r.version ||
-            candidate.code() <= installed.code() || installed.signers().isEmpty() ||
-            candidate.signers() != installed.signers()) throw IntegrityError()
+            candidate.code() <= installed.code()) throw IntegrityError(IntegrityReason.VERSION)
+        val installedSigners = installed.signerDigests()
+        val candidateSigners = candidate.signerDigests().ifEmpty { jarSignerDigests(file) }
+        if (installedSigners.isEmpty() || candidateSigners != installedSigners) {
+            throw IntegrityError(IntegrityReason.SIGNATURE)
+        }
     }
 
     suspend fun installer(r: Release): Intent = writer.withLock {
@@ -128,7 +169,10 @@ class UpdateWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
                 return Result.retry()
             } catch (e: IntegrityError) {
                 part.delete()
-                if (index == sources.lastIndex) return Result.failure(workDataOf("error" to "integrity"))
+                val retryable = e.reason == IntegrityReason.HASH || e.reason == IntegrityReason.ARCHIVE
+                if (!retryable || index == sources.lastIndex) {
+                    return Result.failure(workDataOf("error" to e.reason.code))
+                }
             } catch (e: IOException) {
                 currentCoroutineContext().ensureActive()
                 if (generateSequence<Throwable>(e) { it.cause }.any {

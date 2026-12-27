@@ -8,11 +8,18 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
 
-internal class IntegrityError : IOException()
+internal enum class IntegrityReason(val code: String) {
+    HASH("integrity"),
+    ARCHIVE("integrity_archive"),
+    VERSION("integrity_ver"),
+    SIGNATURE("integrity_sig")
+}
+
+internal class IntegrityError(val reason: IntegrityReason = IntegrityReason.HASH) : IOException(reason.code)
 private val range = Regex("""bytes (\d+)-(\d+)/(\d+)""")
 
 internal fun verifyBytes(file: File, release: Release) {
-    if (file.length() != release.size) throw IntegrityError()
+    if (file.length() != release.size) throw IntegrityError(IntegrityReason.HASH)
     val hash = MessageDigest.getInstance("SHA-256")
     file.inputStream().buffered().use { input ->
         val buffer = ByteArray(65536)
@@ -22,7 +29,7 @@ internal fun verifyBytes(file: File, release: Release) {
             hash.update(buffer, 0, count)
         }
     }
-    if (hash.digest().joinToString("") { "%02x".format(it) } != release.digest) throw IntegrityError()
+    if (hash.digest().joinToString("") { "%02x".format(it) } != release.digest) throw IntegrityError(IntegrityReason.HASH)
 }
 
 // Only a validated 206 may append. A full 200 always replaces the partial file.

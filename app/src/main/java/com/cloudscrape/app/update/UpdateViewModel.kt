@@ -53,6 +53,9 @@ internal class UpdateViewModel(app: Application) : AndroidViewModel(app) {
         val failure = if (info?.state == WorkInfo.State.FAILED) when (info.outputData.getString("error")) {
             "space" -> R.string.up_space
             "integrity" -> R.string.up_integrity
+            "integrity_sig" -> R.string.up_integrity_sig
+            "integrity_archive" -> R.string.up_integrity_archive
+            "integrity_ver" -> R.string.up_integrity_ver
             else -> R.string.up_failed
         } else null
         mutable.update { it.copy(ready = ready, bytes = if (ready) r.size else bytes, running = active,
@@ -124,7 +127,13 @@ internal class UpdateViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IntegrityError) {
-                mutable.update { it.copy(ready = false, bytes = 0, error = R.string.up_integrity) }
+                val msg = when (e.reason) {
+                    IntegrityReason.SIGNATURE -> R.string.up_integrity_sig
+                    IntegrityReason.ARCHIVE -> R.string.up_integrity_archive
+                    IntegrityReason.VERSION -> R.string.up_integrity_ver
+                    IntegrityReason.HASH -> R.string.up_integrity
+                }
+                mutable.update { it.copy(ready = false, bytes = 0, error = msg) }
             } catch (e: Exception) {
                 installFailed()
             } finally {

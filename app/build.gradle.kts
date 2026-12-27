@@ -14,9 +14,9 @@ android {
         applicationId = "com.cloudscrape.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 11
+        versionCode = 12
         testInstrumentationRunner = "com.cloudscrape.verify.BridgeCheck"
-        versionName = "1.8.0"
+        versionName = "1.8.1"
     }
     packaging.jniLibs {
         useLegacyPackaging = true

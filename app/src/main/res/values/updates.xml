@@ -25,6 +25,9 @@
     <string name="up_invalid">No verifiable stable APK found. Check the release on GitHub.</string>
     <string name="up_failed">Download interrupted. Progress saved. Check the connection or switch sources.</string>
     <string name="up_space">Free some storage space and resume.</string>
-    <string name="up_integrity">Package verification failed. Installation blocked. Switch sources and retry.</string>
+    <string name="up_integrity">Package hash check failed. The download may be corrupted; switch sources and retry.</string>
+    <string name="up_integrity_sig">Package signature does not match the installed app (for example, a debug build cannot upgrade directly to a release build). Export your history, uninstall the old app, and install the release APK from GitHub.</string>
+    <string name="up_integrity_archive">Could not read package metadata from the downloaded APK. Retry downloading or install manually from GitHub.</string>
+    <string name="up_integrity_ver">Downloaded package version does not match the release listing. Installation blocked.</string>
     <string name="up_no_installer">Cannot start installation. Check permissions or install from GitHub.</string>
 </resources>
