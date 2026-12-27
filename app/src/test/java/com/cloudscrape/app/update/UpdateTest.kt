@@ -126,4 +126,12 @@ class UpdateTest {
         assertEquals(emptySet<String>(), jarSignerDigests(folder.newFile("not-a-jar.apk")))
         assertEquals("bef57ec7f53a6d40beb640a780a639c83bc29ac8a9816f1fc6c5c6dcd93c4721", sha256Hex("abcdef".toByteArray()))
     }
+
+    @Test fun autoLaunchInstallerOnlyWhenReadyAndRequested() {
+        assertFalse(UpdateState(checking = false, ready = false, autoInstall = true).shouldAutoLaunchInstaller)
+        assertFalse(UpdateState(checking = false, ready = true, autoInstall = false).shouldAutoLaunchInstaller)
+        assertFalse(UpdateState(checking = true, ready = true, autoInstall = true).shouldAutoLaunchInstaller)
+        assertFalse(UpdateState(checking = false, ready = true, autoInstall = true, installing = true).shouldAutoLaunchInstaller)
+        assertTrue(UpdateState(checking = false, ready = true, autoInstall = true, installing = false).shouldAutoLaunchInstaller)
+    }
 }

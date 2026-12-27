@@ -71,8 +71,12 @@ internal fun AppearanceScreen() {
     val settings = LocalAppearance.current
     val current = settings.mode
     val systemDark = isSystemInDarkTheme()
-    Column(Modifier.fillMaxWidth().background(surface, CloudShape.group).padding(CloudSpace.md),
-        verticalArrangement = Arrangement.spacedBy(CloudSpace.lg)) {
+    Column(
+        Modifier.fillMaxWidth().clip(CloudShape.group).background(surface)
+            .border(CloudSize.cardBorder, cloud.cardBorder, CloudShape.group)
+            .padding(CloudSpace.md),
+        verticalArrangement = Arrangement.spacedBy(CloudSpace.lg)
+    ) {
         FlowRow(Modifier.fillMaxWidth().selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(CloudSpace.sm),
             verticalArrangement = Arrangement.spacedBy(CloudSpace.sm)) {

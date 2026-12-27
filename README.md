@@ -2,7 +2,7 @@
 
 为 Android 和折叠屏设计的影视库整理工具。连接阿里云盘、HTTPS WebDAV 或选择本地目录，用 TMDB 与可选 AI 识别电影、剧集与动漫，一键套用 Infuse / VidHub / Emby / Plex / Kodi 刮削策略，在动手改名之前核对每个文件的目标名称、海报墙素材和目录路径。
 
-**[下载 v1.8.1 正式版 APK](https://github.com/HurleyWong/CloudScrape/releases/download/v1.8.1/CloudScrape-1.8.1-release.apk)** · [正式发布记录](https://github.com/HurleyWong/CloudScrape/releases) · [从源码构建](#从源码构建)
+**[下载 v1.9.0 正式版 APK](https://github.com/HurleyWong/CloudScrape/releases/download/v1.9.0/CloudScrape-1.9.0-release.apk)** · [正式发布记录](https://github.com/HurleyWong/CloudScrape/releases) · [从源码构建](#从源码构建)
 
 Android 8.0 及以上 · 推荐 ARM64 设备 · Kotlin / Jetpack Compose / Material 3 · 中文 / English
 
@@ -10,11 +10,17 @@ Android 8.0 及以上 · 推荐 ARM64 设备 · Kotlin / Jetpack Compose / Mater
 
 ## 应用内更新
 
-首次使用请手动安装 **1.8.1**。已安装正式版可直接覆盖，无需卸载。后续打开「设置 → 通用设置 → 检查更新」，应用会查询本仓库的 [GitHub 最新正式版](https://github.com/HurleyWong/CloudScrape/releases/latest) 并展示版本更新日志。检查和下载均由用户发起。
+首次使用请手动安装 **1.9.0**。已安装正式版可直接覆盖，无需卸载。后续打开「设置 → 通用设置 → 检查更新」，应用会查询本仓库的 [GitHub 最新正式版](https://github.com/HurleyWong/CloudScrape/releases/latest) 并展示版本更新日志。检查和下载均由用户发起。
 
-1. 发现新版本后点「后台下载」。下载进度仅在应用内展示，离开页面后仍会继续。可以暂停、切换下载方式并继续。断网或系统中断时会保留已写入的部分，按系统调度重试。多次失败后可手动续传。服务器不支持断点续传时将重新下载。
+1. 发现新版本后点「下载并安装」。下载进度仅在应用内展示，离开页面后仍会继续。可以暂停、切换下载方式并继续。断网或系统中断时会保留已写入的部分，按系统调度重试。多次失败后可手动续传。服务器不支持断点续传时将重新下载。
 2. 默认从 GitHub 直连。网络不佳时可选择「优先使用下载镜像」。第三方服务 gh-proxy.com 会接收下载请求及网络地址，下载出错会尝试 GitHub。若 GitHub API 连接失败或限流，启用镜像后重新检查可尝试通过镜像读取版本清单。镜像可能缓存旧版本或暂时不可用。更新请求不会携带网盘凭证、文件名或 TMDB 密钥。
-3. 下载完成后自动核对文件大小、SHA-256、包名、版本和与当前应用一致的签名。点「安装更新」后由 Android 确认。首次使用可能需要允许此来源安装应用。更新成功后，下次启动将自动清理旧安装包。
+3. 下载完成后自动核对文件大小、SHA-256、包名、版本和与当前应用一致的签名，并**直接自动在应用内调起 Android 系统应用安装器**。首次使用若提示「允许安装未知应用」，授权返回后将自动继续调起安装器。更新成功后，下次启动将自动清理旧安装包。
+
+## 1.9.0 新特性（OpenUI 样式、应用瘦身与一键安装）
+
+- **OpenUI 极简设计语言**　参照 `thesysdev/openui` 重构全局配色与组件规范，采用纯净中性日/夜画布（`#F5F5F5` / `#0A0A0A`）、`1dp` 极细描边、干练圆角按钮、分段标签页与强调 Callout 栏。
+- **应用内更新直达系统安装器**　点击「下载并安装」后，完成校验即自动拉起系统应用安装器，无需额外二次点击。
+- **应用瘦身与性能优化**　正式版开启 R8 代码与资源压缩、`arm64-v8a` ABI 过滤及多语言资源裁剪，DEX 原始字节码由 `49.11 MiB` 压缩至 `4.22 MiB`（单 DEX），APK 总大小缩减至约 `57.4 MiB`；冷启动加密存储读取全量移出主线程，并引入 Coil RGB_565 与 48 MiB 持久化海报缓存。
 
 ## 1.8.0 新特性（参照 Filmix 体验升级）
 

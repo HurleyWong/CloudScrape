@@ -18,17 +18,15 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cloudscrape.app.R
 import com.cloudscrape.app.data.*
 import com.cloudscrape.app.ui.theme.*
-import java.text.SimpleDateFormat
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
-import java.util.Date
 import kotlinx.coroutines.launch
 
 @Composable fun Stats(ok: Int,skipped: Int,failed: Int) {
@@ -200,29 +198,27 @@ import kotlinx.coroutines.launch
         }
     }
     val totalOrganized = remember(all) { all.sumOf { it.batch.changed } }
-    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-    val timestamp = remember(locale) { SimpleDateFormat("yyyy-MM-dd HH:mm",locale) }
     var request by remember(drive) { mutableStateOf<BatchEntity?>(null) }
     LazyVerticalGrid(GridCells.Fixed(if (wide) 2 else 1),
         contentPadding=PaddingValues(horizontal=CloudSpace.pageHorizontal,vertical=CloudSpace.xs),
         verticalArrangement=Arrangement.spacedBy(CloudSpace.cardGap),horizontalArrangement=Arrangement.spacedBy(CloudSpace.cardGap)) {
         if (all.isNotEmpty()) {
-            item(span={ GridItemSpan(maxLineSpan) }) {
+            item(span={ GridItemSpan(maxLineSpan) }, contentType = "stats") {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(CloudSpace.cardGap)) {
                     Block(Modifier.weight(1f)) {
                         Sub(stringResource(R.string.history_stats_batches))
-                        Text("${all.size}", style = CloudType.pageTitle, color = blue)
+                        Text("${all.size}", style = CloudType.pageTitle, color = cloud.text)
                     }
                     Block(Modifier.weight(1f)) {
                         Sub(stringResource(R.string.history_stats_items))
-                        Text("$totalOrganized", style = CloudType.pageTitle, color = mint)
+                        Text("$totalOrganized", style = CloudType.pageTitle, color = blue)
                     }
                 }
             }
         }
-        item(span={ GridItemSpan(maxLineSpan) }) { BackupPanel(vm,s) }
+        item(span={ GridItemSpan(maxLineSpan) }, contentType = "backup") { BackupPanel(vm,s) }
         if (all.isNotEmpty()) {
-            item(span={ GridItemSpan(maxLineSpan) }) {
+            item(span={ GridItemSpan(maxLineSpan) }, contentType = "filters") {
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(CloudSpace.sm)
@@ -236,19 +232,20 @@ import kotlinx.coroutines.launch
                 }
             }
         }
-        if (list.isEmpty()) item(span={ GridItemSpan(maxLineSpan) }) {
+        if (list.isEmpty()) item(span={ GridItemSpan(maxLineSpan) }, contentType = "empty") {
             Empty(Icons.Outlined.History,stringResource(R.string.label_no_changes_yet),stringResource(R.string.label_only_batches_for_the_current_drive_appear_here))
         }
-        items(list,key={ it.batch.id }) { summary ->
+        items(list,key={ it.batch.id }, contentType = { "batch" }) { summary ->
             val b = summary.batch
-            HistoryCard(summary,timestamp.format(Date(b.time)),!s.busy,
+            val formattedTime = remember(b.time) { formatTimestamp(b.time) }
+            HistoryCard(summary,formattedTime,!s.busy,
                 detail={ vm.detail(b) }, rollback={ request=b })
         }
     }
     request?.let { b ->
         val path = b.path.ifBlank { stringResource(R.string.history_root) }
         Confirm(stringResource(R.string.history_undo_title),
-            stringResource(R.string.history_undo_summary,timestamp.format(Date(b.time)),path,
+            stringResource(R.string.history_undo_summary,formatTimestamp(b.time),path,
                 stringResource(R.string.label_files_are_verified_by_id_conflicts_and_newer_edi)),
             { request=null }) { vm.rollback(b) }
     }
@@ -271,8 +268,8 @@ import kotlinx.coroutines.launch
             Sub(b.path)
             if (b.status == "UNDONE") Pill(stringResource(R.string.label_undone)+" · "+b.changed,mint) else Stats(b.changed,b.skipped,b.failed)
             LazyColumn(Modifier.weight(1f,fill=false),verticalArrangement=Arrangement.spacedBy(CloudSpace.md)) {
-                items(s.changes,key={ it.key }) { row ->
-                    Column(Modifier.fillMaxWidth().background(bg,shape).padding(CloudSpace.md),verticalArrangement=Arrangement.spacedBy(CloudSpace.xs)) {
+                items(s.changes,key={ it.key }, contentType = { "change" }) { row ->
+                    Column(Modifier.fillMaxWidth().clip(CloudShape.input).background(cloud.inset).border(CloudSize.hairline, cloud.cardBorder, CloudShape.input).padding(CloudSpace.md),verticalArrangement=Arrangement.spacedBy(CloudSpace.xs)) {
                         Pill(stringResource(if (row.folder) R.string.label_folder else R.string.file_type),if (row.folder) blue else muted)
                         if (!row.generated) Sub(row.oldName)
                         Text("→ "+(if (row.path.isBlank()) "" else row.path+"/")+row.newName,style=CloudType.targetName,color=cloud.brand.ink)
@@ -292,7 +289,7 @@ import kotlinx.coroutines.launch
             }
             Row(Modifier.fillMaxWidth().navigationBarsPadding(),
                 horizontalArrangement=Arrangement.spacedBy(CloudSpace.md)) {
-                Button(onClick=vm::finishResult,enabled=!s.busy,shape=CloudShape.pill,
+                Button(onClick=vm::finishResult,enabled=!s.busy,shape=CloudShape.button,
                     modifier=Modifier.weight(1f).heightIn(min=CloudSize.minButtonHeight),
                     colors=ButtonDefaults.buttonColors(containerColor=blue,contentColor=cloud.onBrand)) {
                     Text(stringResource(R.string.label_confirm),style=CloudType.button)

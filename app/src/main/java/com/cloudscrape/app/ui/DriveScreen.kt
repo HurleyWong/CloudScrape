@@ -34,9 +34,15 @@ import com.cloudscrape.app.ui.theme.*
     val p = s.profile
     val context = LocalContext.current
     val fraction = (p?.used?.toFloat() ?: 0f)/(p?.total ?: 1L).coerceAtLeast(1L)
-    val videoCount = remember(s.files) { s.files.count { it.video } }
-    val folderCount = remember(s.files) { s.files.count { it.folder } }
-    val avatarGradient = Brush.linearGradient(listOf(cloud.brand.accent, cloud.brandGradientEnd))
+    val (videoCount, folderCount) = remember(s.files) {
+        var videos = 0
+        var folders = 0
+        for (f in s.files) {
+            if (f.video) videos++
+            else if (f.folder) folders++
+        }
+        videos to folders
+    }
     Column(
         Modifier.fillMaxWidth().clip(CloudShape.group).background(surface)
             .border(CloudSize.cardBorder, cloud.cardBorder, CloudShape.group)
@@ -46,15 +52,16 @@ import com.cloudscrape.app.ui.theme.*
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(CloudSpace.md)) {
             Box(
-                Modifier.size(CloudSize.avatar).clip(CloudShape.avatar)
-                    .then(if (p?.avatar.isNullOrBlank() && !s.folderSource) Modifier.background(avatarGradient) else Modifier.background(cloud.selected)),
+                Modifier.size(CloudSize.avatar).clip(CloudShape.fileIcon)
+                    .background(if (p?.avatar.isNullOrBlank() && !s.folderSource) cloud.selected else cloud.inset)
+                    .border(CloudSize.hairline, cloud.cardBorder, CloudShape.fileIcon),
                 contentAlignment = Alignment.Center
             ) {
                 if (p?.avatar.isNullOrBlank()) {
                     when {
-                        s.webDavSource -> Glyph(Icons.Outlined.Dns, cloud.onBrand, 24)
+                        s.webDavSource -> Glyph(Icons.Outlined.Dns, blue, 22)
                         s.folderSource -> FolderIcon(CloudSize.icon)
-                        else -> Glyph(Icons.Outlined.Cloud, cloud.onBrand, 25)
+                        else -> Glyph(Icons.Outlined.Cloud, blue, 23)
                     }
                 } else AsyncImage(p?.avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
@@ -158,8 +165,8 @@ import com.cloudscrape.app.ui.theme.*
         if (s.favorites.isNotEmpty()) {
             Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(CloudSpace.sm)) {
                 s.favorites.forEach { fav ->
-                    AssistChip(shape=CloudShape.pill, border=null, colors=AssistChipDefaults.assistChipColors(containerColor=surface),onClick={ openPath(listOf(s.crumbs.first(),CloudFile(fav.id,"",fav.name,true))) },
-                        label={ Text(fav.name) },leadingIcon={ Glyph(Icons.Outlined.Star,amber,16) })
+                    AssistChip(shape=CloudShape.chip, border=BorderStroke(CloudSize.cardBorder, cloud.interactiveBorder), colors=AssistChipDefaults.assistChipColors(containerColor=surface),onClick={ openPath(listOf(s.crumbs.first(),CloudFile(fav.id,"",fav.name,true))) },
+                        label={ Text(fav.name, style = CloudType.filter) },leadingIcon={ Glyph(Icons.Outlined.Star,amber,16) })
                 }
             }
         }
@@ -214,8 +221,15 @@ import com.cloudscrape.app.ui.theme.*
                                 Choice(videosOnly, { videosOnly = !videosOnly }, { Text(stringResource(R.string.drive_videos_only), style = CloudType.metadata) }, enabled = !s.busy)
                                 if (hasVideos) {
                                     val allVideosPicked = remember(s.files, s.picked) {
-                                        val vids = s.files.filter { it.video }
-                                        vids.isNotEmpty() && vids.all { it.id in s.picked } && s.picked.size == vids.size
+                                        var count = 0
+                                        var allIn = true
+                                        for (file in s.files) {
+                                            if (file.video) {
+                                                count++
+                                                if (file.id !in s.picked) { allIn = false; break }
+                                            }
+                                        }
+                                        count > 0 && allIn && s.picked.size == count
                                     }
                                     Choice(allVideosPicked, vm::pickVideosOnly, { Text(stringResource(R.string.drive_select_videos), style = CloudType.metadata) }, enabled = !s.busy)
                                 }
@@ -225,10 +239,10 @@ import com.cloudscrape.app.ui.theme.*
                     stickyHeader {
                         DriveSortBar(s.sort, visibleFiles.size, !s.busy) { showSort = true }
                     }
-                    if (visibleFiles.isEmpty() && !s.busy) item(span={ GridItemSpan(maxLineSpan) }) {
+                    if (visibleFiles.isEmpty() && !s.busy) item(span={ GridItemSpan(maxLineSpan) }, contentType = "empty") {
                         Empty(Icons.Outlined.FolderOpen,stringResource(R.string.label_no_files),stringResource(R.string.label_check_the_account_or_open_another_folder))
                     }
-                    itemsIndexed(visibleFiles,key={ _, file -> file.id }) { index, f ->
+                    itemsIndexed(visibleFiles,key={ _, file -> file.id }, contentType = { _, file -> if (grid) "grid" else if (file.folder) "folder" else "file" }) { index, f ->
                         DriveEntry(vm,s,f,index,visibleFiles.size,grid,f.id in s.picked,
                             pick={ vm.pick(f.id) },enter={ openPath(s.crumbs+f) })
                     }
@@ -298,7 +312,7 @@ import com.cloudscrape.app.ui.theme.*
             if (f.size>0) "  ·  "+Formatter.formatFileSize(LocalContext.current,f.size) else ""
         if (path == null) DriveItemMetadata(f,s.sort.sortField,meta)
         else {
-            val time = f.updatedAt?.let { java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",java.util.Locale.getDefault()).format(java.util.Date(it)) }
+            val time = remember(f.updatedAt) { f.updatedAt?.let(::formatTimestamp) }
             Sub(listOfNotNull(meta,time).joinToString("  ·  "))
             Text(path,color=cloud.body,style=CloudType.metadata,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
@@ -349,6 +363,7 @@ import com.cloudscrape.app.ui.theme.*
         tween(CloudMotion.colorMillis), label = "selection"
     )
     val mod = Modifier.fillMaxWidth().clip(rowShape).background(fill)
+        .then(if (grid) Modifier.border(CloudSize.cardBorder, if (select) blue.copy(alpha = 0.45f) else cloud.cardBorder, rowShape) else Modifier)
         .clickable(enabled=can && !s.busy,onClick=open)
     if (grid) {
         Column(mod.padding(CloudSpace.md),verticalArrangement=Arrangement.spacedBy(CloudSpace.sm)) {

@@ -31,11 +31,14 @@ import com.cloudscrape.app.domain.*
 import com.cloudscrape.app.ui.theme.*
 import kotlinx.coroutines.launch
 
+private val DIFF_SPLIT_REGEX = Regex("""[\s._]+""")
+private val DIFF_TOKEN_REGEX = Regex("""[^.\s]+|[.\s]+""")
+
 // diff 保留原有分词、比较与换行规则，仅记录变化区间，渲染时再取主题色。
 private fun diff(old: String, target: String): AnnotatedString {
-    val original = old.split(Regex("""[\s._]+""")).map { it.lowercase() }.toSet()
+    val original = old.split(DIFF_SPLIT_REGEX).map { it.lowercase() }.toSet()
     return buildAnnotatedString {
-        Regex("""[^.\s]+|[.\s]+""").findAll(target).forEach {
+        DIFF_TOKEN_REGEX.findAll(target).forEach {
             val changed = it.value.lowercase() !in original
             val start = length
             append(it.value.replace(".", ".\u200B"))
@@ -154,7 +157,10 @@ private fun diff(old: String, target: String): AnnotatedString {
                     }
                     Text(p.src.file.name.replace(".", ".\u200B"),style=CloudType.originalName,color=cloud.originalName)
                     if (s.rules.renameFiles && p.folders.isNotEmpty() && s.chosenFolders.none { p.id in it.sources }) Sub("📁 " + p.folders.joinToString("/")+"/")
-                    if (p.ready) TargetName(diff(p.src.file.name,"→ "+p.target))
+                    if (p.ready) {
+                        val highlighted = remember(p.src.file.name, p.target) { diff(p.src.file.name, "→ " + p.target) }
+                        TargetName(highlighted)
+                    }
                     else Text(p.note.ifBlank { stringResource(R.string.label_tap_to_match) },color=cloud.warning.ink,style=CloudType.path)
                     FlowRow(horizontalArrangement=Arrangement.spacedBy(CloudSpace.sm), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         (p.show?.year ?: p.src.parsed.year)?.let { Sub(it.toString()) }
@@ -332,7 +338,10 @@ private fun ShowGroupCard(
                             if (s.rules.renameFiles && p.folders.isNotEmpty() && s.chosenFolders.none { p.id in it.sources }) {
                                 Sub("📁 " + p.folders.joinToString("/") + "/")
                             }
-                            if (p.ready) TargetName(diff(p.src.file.name, "→ " + p.target))
+                            if (p.ready) {
+                                val highlighted = remember(p.src.file.name, p.target) { diff(p.src.file.name, "→ " + p.target) }
+                                TargetName(highlighted)
+                            }
                             else Text(p.note.ifBlank { stringResource(R.string.label_tap_to_match) }, color = cloud.warning.ink, style = CloudType.metadata)
                         }
                         Symbol(Icons.Outlined.Edit, stringResource(R.string.select_edit), blue) {
@@ -360,7 +369,10 @@ private fun ShowGroupCard(
             Checkbox(item.file.id in s.folderChecks,{ vm.toggleFolder(item.file.id) },enabled=item.ready && !s.busy)
         }
         Text(item.file.name,style=CloudType.originalName,color=cloud.originalName)
-        if (item.target.isNotBlank()) TargetName(diff(item.file.name,"→ "+item.target))
+        if (item.target.isNotBlank()) {
+            val highlighted = remember(item.file.name, item.target) { diff(item.file.name, "→ " + item.target) }
+            TargetName(highlighted)
+        }
         if (item.review && !item.custom) Text(stringResource(R.string.folder_review),color=cloud.warning.ink,style=CloudType.metadata)
         Sub(stringResource(R.string.folder_match_count)+" · "+item.sources.size)
     }
@@ -429,11 +441,11 @@ private fun ShowGroupCard(
             }
         } else {
             Row(
-                Modifier.fillMaxWidth().clip(shape).background(surface)
-                    .border(CloudSize.cardBorder, cloud.cardBorder, shape)
+                Modifier.fillMaxWidth().clip(CloudShape.input).background(cloud.inset)
+                    .border(CloudSize.cardBorder, cloud.cardBorder, CloudShape.input)
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal=CloudSpace.xs),
-                horizontalArrangement=Arrangement.SpaceEvenly
+                horizontalArrangement=Arrangement.spacedBy(CloudSpace.xs)
             ) {
                 val baseLabels = listOf(
                     stringResource(R.string.label_all_2), kindName(Kind.MOVIE), kindName(Kind.TV),
@@ -479,7 +491,7 @@ private fun ShowGroupCard(
                 contentPadding=PaddingValues(vertical=CloudSpace.md),
                 verticalArrangement=Arrangement.spacedBy(CloudSpace.cardGap),
                 horizontalArrangement=Arrangement.spacedBy(CloudSpace.cardGap)) {
-                item(span={ GridItemSpan(maxLineSpan) }) {
+                item(span={ GridItemSpan(maxLineSpan) }, contentType = "controls") {
                     Column {
                         controls()
                         Row(verticalAlignment=Alignment.CenterVertically) {
@@ -488,7 +500,7 @@ private fun ShowGroupCard(
                     }
                 }
                 if (s.rules.renameFolders) {
-                    item(span={ GridItemSpan(maxLineSpan) }) {
+                    item(span={ GridItemSpan(maxLineSpan) }, contentType = "header") {
                         Column(verticalArrangement=Arrangement.spacedBy(CloudSpace.sm)) {
                             Strong(stringResource(R.string.folder_plans)+"  ·  "+visibleFolders.size)
                             Sub(stringResource(when {
@@ -499,13 +511,13 @@ private fun ShowGroupCard(
                             }))
                         }
                     }
-                    items(visibleFolders,key={ "folder-"+it.file.id }) { FolderCard(it,s,vm) }
-                    item(span={ GridItemSpan(maxLineSpan) }) {
+                    items(visibleFolders,key={ "folder-"+it.file.id }, contentType = { "folder" }) { FolderCard(it,s,vm) }
+                    item(span={ GridItemSpan(maxLineSpan) }, contentType = "header") {
                         Strong(stringResource(R.string.file_plans)+"  ·  "+list.size)
                     }
                 }
                 if (grouped) {
-                    items(showGroups, key = { "group-" + it.key }) { g ->
+                    items(showGroups, key = { "group-" + it.key }, contentType = { "showGroup" }) { g ->
                         ShowGroupCard(
                             group = g, s = s, vm = vm,
                             onEditPlan = { plan, applyAll -> edit = plan to applyAll },
@@ -514,15 +526,15 @@ private fun ShowGroupCard(
                         )
                     }
                     if (unmatchedPlans.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
+                        item(span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
                             Strong(stringResource(R.string.preview_unmatched_group) + "  ·  " + unmatchedPlans.size)
                         }
-                        items(unmatchedPlans, key = { it.id }) { p ->
+                        items(unmatchedPlans, key = { it.id }, contentType = { "plan" }) { p ->
                             PlanCard(p, s, { vm.checkPlan(p.id) }, { edit = p to false })
                         }
                     }
                 } else {
-                    items(list,key={ it.id }) { p ->
+                    items(list,key={ it.id }, contentType = { "plan" }) { p ->
                         PlanCard(p,s,{ vm.checkPlan(p.id) },{ edit=p to false }, inspect = { inspectTarget = p })
                     }
                 }

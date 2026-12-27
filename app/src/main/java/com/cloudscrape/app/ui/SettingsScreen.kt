@@ -215,7 +215,9 @@ internal fun SettingsScreen(
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             chips.forEach { token ->
                                 Box(
-                                    Modifier.clip(CloudShape.chip).background(cloud.selected)
+                                    Modifier.clip(CloudShape.tag)
+                                        .background(cloud.inset)
+                                        .border(CloudSize.hairline, cloud.interactiveBorder, CloudShape.tag)
                                         .clickable {
                                             fun insert(t: String): String =
                                                 if (t.endsWith(".{ext}")) t.removeSuffix(".{ext}") + "." + token + ".{ext}" else t + token
@@ -227,7 +229,7 @@ internal fun SettingsScreen(
                                         }
                                         .padding(horizontal = 8.dp, vertical = 5.dp)
                                 ) {
-                                    Text("+ $token", style = CloudType.badge, color = cloud.brand.ink)
+                                    Text("+ $token", style = CloudType.badge, color = cloud.text)
                                 }
                             }
                         }
@@ -336,7 +338,10 @@ private fun TreePreviewCard(rules: Rules) {
             Choice(tv, { tv = true }, { Text(stringResource(R.string.template_tree_tv), style = CloudType.metadata) })
         }
         Column(
-            Modifier.fillMaxWidth().clip(CloudShape.input).background(cloud.inset).padding(CloudSpace.md),
+            Modifier.fillMaxWidth().clip(CloudShape.input)
+                .background(cloud.inset)
+                .border(CloudSize.hairline, cloud.cardBorder, CloudShape.input)
+                .padding(CloudSpace.md),
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             lines.forEach { line ->

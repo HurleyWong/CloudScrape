@@ -2,6 +2,7 @@
 package com.cloudscrape.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -49,6 +50,9 @@ private val SortDirection.icon get() =
 
 private val datePattern = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 
+internal fun formatTimestamp(millis: Long): String =
+    datePattern.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
+
 @Composable
 internal fun DriveItemMetadata(file: CloudFile, field: SortField, original: String) {
     val timestamp = when (field) {
@@ -56,9 +60,7 @@ internal fun DriveItemMetadata(file: CloudFile, field: SortField, original: Stri
         SortField.UPDATED_AT -> file.updatedAt
         else -> null
     }
-    val date = remember(timestamp) {
-        timestamp?.let { datePattern.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) }
-    }
+    val date = remember(timestamp) { timestamp?.let(::formatTimestamp) }
     Sub(when {
         date == null -> original
         file.folder -> date
@@ -79,21 +81,22 @@ internal fun DriveSortBar(option: SortOption, count: Int, enabled: Boolean, open
         Text(pluralStringResource(R.plurals.sort_items, count, count), Modifier.weight(1f),
             style = CloudType.metadata, color = cloud.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Box(
-            Modifier.clip(CloudShape.pill)
+            Modifier.clip(CloudShape.button)
                 .semantics { stateDescription = direction }
                 .clickable(enabled = enabled, role = Role.Button, onClickLabel = action, onClick = open)
                 .heightIn(min = CloudSize.minTouch),
             contentAlignment = Alignment.Center
         ) {
             Row(
-                Modifier.background(cloud.selected, CloudShape.pill)
+                Modifier.background(cloud.surface, CloudShape.button)
+                    .border(CloudSize.cardBorder, cloud.interactiveBorder, CloudShape.button)
                     .heightIn(min = CloudSize.filterVisualHeight)
                     .padding(horizontal = CloudSpace.md, vertical = CloudSpace.xs),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(CloudSpace.xs)
             ) {
-                Text(field, color = cloud.brand.ink, style = CloudType.filter)
-                Glyph(option.sortDirection.icon, blue, 18)
+                Text(field, color = cloud.text, style = CloudType.filter)
+                Glyph(option.sortDirection.icon, blue, 16)
             }
         }
     }
@@ -101,21 +104,27 @@ internal fun DriveSortBar(option: SortOption, count: Int, enabled: Boolean, open
 
 @Composable
 private fun Directions(option: SortOption, enabled: Boolean, onChange: (SortOption) -> Unit) {
-    Row(Modifier.fillMaxWidth().selectableGroup().background(cloud.inset, CloudShape.pill)
-        .padding(CloudSpace.xs), horizontalArrangement = Arrangement.spacedBy(CloudSpace.xs)) {
+    Row(
+        Modifier.fillMaxWidth().selectableGroup()
+            .background(cloud.inset, CloudShape.input)
+            .border(CloudSize.cardBorder, cloud.cardBorder, CloudShape.input)
+            .padding(CloudSpace.xs),
+        horizontalArrangement = Arrangement.spacedBy(CloudSpace.xs)
+    ) {
         SortDirection.entries.forEach { direction ->
             val active = direction == option.sortDirection
-            val ink = if (active) cloud.brand.ink else cloud.body
+            val ink = if (active) cloud.text else cloud.body
             Row(
-                Modifier.weight(1f).heightIn(min = CloudSize.minTouch).clip(CloudShape.pill)
+                Modifier.weight(1f).heightIn(min = CloudSize.minTouch).clip(CloudShape.segment)
                     .background(if (active) cloud.surface else cloud.inset)
+                    .then(if (active) Modifier.border(CloudSize.cardBorder, cloud.cardBorder, CloudShape.segment) else Modifier)
                     .selectable(active, enabled = enabled, role = Role.RadioButton) {
                         if (!active) onChange(option.copy(sortDirection = direction))
                     }.padding(horizontal = CloudSpace.sm),
                 horizontalArrangement = Arrangement.spacedBy(CloudSpace.xs, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Glyph(direction.icon, if (active) blue else ink, 18)
+                Glyph(direction.icon, if (active) blue else ink, 17)
                 Text(stringResource(direction.label), style = CloudType.filter, color = ink)
             }
         }

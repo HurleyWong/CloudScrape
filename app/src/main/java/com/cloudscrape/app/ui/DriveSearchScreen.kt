@@ -23,12 +23,12 @@ import com.cloudscrape.app.ui.theme.*
 
 @Composable
 internal fun DriveSearchButton(enabled: Boolean, open: () -> Unit) {
-    Row(Modifier.padding(top=CloudSpace.sm).fillMaxWidth().clip(CloudShape.card)
-        .background(surface).border(CloudSize.cardBorder, cloud.cardBorder, CloudShape.card)
+    Row(Modifier.padding(top=CloudSpace.sm).fillMaxWidth().clip(CloudShape.input)
+        .background(surface).border(CloudSize.cardBorder, cloud.interactiveBorder, CloudShape.input)
         .clickable(enabled=enabled,onClick=open)
-        .heightIn(min=CloudSize.minTouch).padding(horizontal=CloudSpace.lg),
+        .heightIn(min=CloudSize.minTouch).padding(horizontal=CloudSpace.md),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(CloudSpace.sm)) {
-        Glyph(Icons.Outlined.Search,muted,21)
+        Glyph(Icons.Outlined.Search,muted,19)
         Text(stringResource(R.string.drive_find),style=CloudType.path,color=muted)
     }
 }
@@ -94,7 +94,7 @@ internal fun DriveSearchScreen(vm: LibraryViewModel,s: State,q: DriveFind,settin
                     else -> Empty(Icons.Outlined.SearchOff,stringResource(R.string.drive_empty),stringResource(R.string.drive_empty_hint))
                 }
             }
-            itemsIndexed(q.hits,key={ _,hit -> hit.file.id }) { index,hit ->
+            itemsIndexed(q.hits,key={ _,hit -> hit.file.id }, contentType = { _, hit -> if (hit.file.folder) "folder" else "file" }) { index,hit ->
                 DriveEntry(vm,s,hit.file,index,q.hits.size,false,hit.file.id in q.picked,
                     path=hit.path, pick={ vm.pickHit(hit.file.id) },
                     enter={ focus.clearFocus(); vm.openHit(hit,list.firstVisibleItemIndex,list.firstVisibleItemScrollOffset) })

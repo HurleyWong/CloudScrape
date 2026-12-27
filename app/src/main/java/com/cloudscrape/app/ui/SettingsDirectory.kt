@@ -114,8 +114,13 @@ private fun MenuRow(page: SettingsPage, open: (SettingsPage) -> Unit, value: Str
         .heightIn(min = CloudSize.minSettingHeight)
         .padding(horizontal = CloudSpace.lg, vertical = CloudSpace.sm),
         verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(CloudSize.fileIcon).background(cloud.selected, CloudShape.fileIcon),
-            contentAlignment = Alignment.Center) { Glyph(page.icon, blue, 21) }
+        Box(
+            Modifier.size(CloudSize.fileIcon)
+                .clip(CloudShape.fileIcon)
+                .background(cloud.inset, CloudShape.fileIcon)
+                .border(CloudSize.hairline, cloud.cardBorder, CloudShape.fileIcon),
+            contentAlignment = Alignment.Center
+        ) { Glyph(page.icon, cloud.text, 20) }
         Spacer(Modifier.width(CloudSpace.iconGap))
         Text(stringResource(page.title), Modifier.weight(1f), style = CloudType.listTitle)
         if (value.isNotEmpty()) {

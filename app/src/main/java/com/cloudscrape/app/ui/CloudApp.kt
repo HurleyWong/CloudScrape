@@ -38,7 +38,7 @@ import com.cloudscrape.app.R
 import com.cloudscrape.app.work.*
 import com.cloudscrape.app.ui.theme.*
 
-// 原有颜色名称仅作为语义别名，页面从同一套主题读取。
+// 原有颜色名称仅作为语义别名，页面从同一套 OpenUI 主题令牌读取。
 val bg: Color @Composable get() = cloud.background
 val surface: Color @Composable get() = cloud.surface
 val panel: Color @Composable get() = cloud.inset
@@ -56,10 +56,11 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
 
 @Composable fun Symbol(icon: ImageVector, desc: String, color: Color=muted, action: () -> Unit) {
     IconButton(onClick = action, modifier = Modifier.sizeIn(CloudSize.minTouch, CloudSize.minTouch)) {
-        Glyph(icon, color, 22, desc)
+        Glyph(icon, color, 21, desc)
     }
 }
 
+/** 参照 OpenUI `.openui-tag`：6dp 圆角语义标签。 */
 @Composable fun Pill(text: String, color: Color=blue) {
     val tone = when (color) {
         mint -> cloud.success
@@ -69,10 +70,12 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
         else -> cloud.brand
     }
     Row(
-        Modifier.background(tone.container, CloudShape.pill)
-            .padding(horizontal = CloudSpace.badgeHorizontal, vertical = CloudSpace.badgeVertical),
+        Modifier.clip(CloudShape.tag)
+            .background(tone.container, CloudShape.tag)
+            .then(if (color == muted) Modifier.border(CloudSize.hairline, cloud.cardBorder, CloudShape.tag) else Modifier)
+            .padding(horizontal = CloudSpace.badgeHorizontal, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(CloudSpace.xs),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         if (color == amber || color == mint || color == danger) {
             Box(Modifier.size(CloudSize.badgeDot).background(tone.accent, CircleShape))
@@ -88,6 +91,7 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
 @Composable fun Strong(text: String, modifier: Modifier=Modifier) =
     Text(text, modifier, color = cloud.text, style = CloudType.sectionTitle)
 
+/** 参照 OpenUI Card：16dp 圆角、纯净前景底色与 1dp 微描边。 */
 @Composable fun Block(modifier: Modifier=Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier.fillMaxWidth().clip(shape).background(surface)
@@ -97,28 +101,24 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
     )
 }
 
+/** 参照 OpenUI `.openui-button-base-primary`：10dp 圆角纯色主按钮，干练克制。 */
 @Composable fun Action(label: String, icon: ImageVector, enabled: Boolean=true, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val start by animateColorAsState(
+    val container by animateColorAsState(
         if (pressed) cloud.pressed else primary, tween(CloudMotion.pressMillis), label = "press"
     )
-    val end by animateColorAsState(
-        if (pressed) cloud.pressed else cloud.brandGradientEnd, tween(CloudMotion.pressMillis), label = "pressEnd"
-    )
-    val gradient = Brush.horizontalGradient(listOf(start, end))
     Button(
         onClick = onClick, enabled = enabled, interactionSource = interaction,
-        modifier = Modifier.fillMaxWidth().heightIn(min = CloudSize.minButtonHeight)
-            .clip(CloudShape.pill)
-            .then(if (enabled) Modifier.background(gradient, CloudShape.pill) else Modifier.background(cloud.selected, CloudShape.pill)),
+        modifier = Modifier.fillMaxWidth().heightIn(min = CloudSize.minButtonHeight),
         colors = ButtonDefaults.buttonColors(
-            containerColor = Color.Transparent, contentColor = cloud.onBrand,
-            disabledContainerColor = Color.Transparent, disabledContentColor = cloud.meta,
+            containerColor = container, contentColor = cloud.onBrand,
+            disabledContainerColor = cloud.elevated, disabledContentColor = cloud.meta,
         ),
-        elevation = null, shape = CloudShape.pill
+        border = if (enabled) BorderStroke(CloudSize.cardBorder, cloud.brand.accent.copy(alpha = 0.16f)) else null,
+        elevation = null, shape = CloudShape.button
     ) {
-        Glyph(icon, LocalContentColor.current, 20)
+        Glyph(icon, LocalContentColor.current, 19)
         Spacer(Modifier.width(CloudSpace.sm))
         Text(label, style = CloudType.button)
     }
@@ -137,17 +137,28 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
         Switch(on, onCheckedChange = null, enabled = enabled,
             colors = SwitchDefaults.colors(
                 checkedTrackColor = blue, checkedThumbColor = cloud.onBrand,
-                uncheckedBorderColor = cloud.divider, uncheckedTrackColor = cloud.divider,
-                uncheckedThumbColor = muted
+                checkedBorderColor = Color.Transparent,
+                uncheckedBorderColor = cloud.interactiveBorder, uncheckedTrackColor = cloud.elevated,
+                uncheckedThumbColor = cloud.surface
             ))
     }
 }
 
 @Composable fun Entry(label: String, value: String, modifier: Modifier=Modifier, secret: Boolean=false, number: Boolean=false, change:(String)->Unit) {
-    OutlinedTextField(value,change,modifier.fillMaxWidth(),label={ Text(label) },singleLine=true,
-        shape=CloudShape.input,keyboardOptions=KeyboardOptions(keyboardType=when {
-            secret -> KeyboardType.Password; number -> KeyboardType.Number; else -> KeyboardType.Text }),
-        visualTransformation=if (secret) PasswordVisualTransformation() else VisualTransformation.None)
+    OutlinedTextField(
+        value = value, onValueChange = change, modifier = modifier.fillMaxWidth(),
+        label = { Text(label) }, singleLine = true, shape = CloudShape.input,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = blue,
+            unfocusedBorderColor = cloud.interactiveBorder,
+            focusedContainerColor = cloud.surface,
+            unfocusedContainerColor = cloud.surface,
+        ),
+        keyboardOptions = KeyboardOptions(keyboardType = when {
+            secret -> KeyboardType.Password; number -> KeyboardType.Number; else -> KeyboardType.Text
+        }),
+        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None
+    )
 }
 
 @Composable fun Empty(icon: ImageVector, title: String, hint: String) {
@@ -156,18 +167,30 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(CloudSpace.md)
     ) {
-        Box(Modifier.size(CloudSize.emptyIcon).background(cloud.selected, CloudShape.group),
-            contentAlignment = Alignment.Center) { Glyph(icon, blue, 32) }
+        Box(
+            Modifier.size(CloudSize.emptyIcon)
+                .clip(CloudShape.card)
+                .background(cloud.inset, CloudShape.card)
+                .border(CloudSize.cardBorder, cloud.cardBorder, CloudShape.card),
+            contentAlignment = Alignment.Center
+        ) { Glyph(icon, cloud.body, 28) }
         Strong(title)
         Text(hint, style = CloudType.body, color = cloud.body, textAlign = TextAlign.Center)
     }
 }
 
 @Composable fun Confirm(title: String, text: String, close: () -> Unit, yes: () -> Unit) {
-    AlertDialog(onDismissRequest=close,title={ Strong(title) },text={ Text(text) },
-        dismissButton={ TextButton(onClick=close) { Text(stringResource(R.string.label_cancel)) } },
-        confirmButton={ TextButton(onClick={ close(); yes() }) { Text(stringResource(R.string.label_confirm)) } })
+    AlertDialog(
+        onDismissRequest = close,
+        containerColor = cloud.dialog,
+        shape = CloudShape.dialog,
+        title = { Strong(title) },
+        text = { Text(text, style = CloudType.body, color = cloud.body) },
+        dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.label_cancel)) } },
+        confirmButton = { TextButton(onClick = { close(); yes() }) { Text(stringResource(R.string.label_confirm)) } }
+    )
 }
+
 @Composable fun CloudApp(vm: LibraryViewModel, locale: (String) -> Unit) {
     CloudTheme {
         val s by vm.ui.collectAsStateWithLifecycle()
@@ -213,27 +236,23 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
                 Text(if (guide) stringResource(R.string.tmdb_guide) else titles[tab],
                     Modifier.weight(1f),style=if (guide) CloudType.sectionTitle else CloudType.pageTitle)
                 if (!guide && s.profile!=null) Box(
-                    Modifier.clip(CloudShape.pill).clickable(enabled = !s.busy) { showSources = true }
+                    Modifier.clip(CloudShape.button).clickable(enabled = !s.busy) { showSources = true }
                 ) {
                     Row(
-                        Modifier.background(cloud.selected, CloudShape.pill)
-                            .border(CloudSize.cardBorder, cloud.brand.accent.copy(alpha = 0.25f), CloudShape.pill)
-                            .padding(horizontal = CloudSpace.md, vertical = 5.dp),
+                        Modifier.background(surface, CloudShape.button)
+                            .border(CloudSize.cardBorder, cloud.interactiveBorder, CloudShape.button)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(CloudSpace.xs)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Glyph(when {
-                            s.webDavSource -> Icons.Outlined.Dns
-                            s.folderSource -> Icons.Outlined.FolderOpen
-                            else -> Icons.Outlined.Cloud
-                        }, blue, 15)
+                        Box(Modifier.size(6.dp).background(mint, CircleShape))
                         Text(when {
                             s.webDavSource -> stringResource(R.string.webdav_title)
                             s.localFolder -> stringResource(R.string.local_folder)
                             s.folderSource -> stringResource(R.string.bound_folder)
                             else -> "AliPan"
-                        }, color = cloud.brand.ink, style = CloudType.badge, maxLines = 1)
-                        Glyph(Icons.Outlined.KeyboardArrowDown, cloud.brand.ink, 15)
+                        }, color = cloud.text, style = CloudType.badge, maxLines = 1)
+                        Glyph(Icons.Outlined.KeyboardArrowDown, cloud.meta, 15)
                     }
                 }
                 if (tab==0 && s.profile != null) Symbol(Icons.Outlined.Refresh,stringResource(R.string.label_reload)) {
@@ -263,9 +282,9 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
                             },
                             label = { Text(label, style = CloudType.navigation) },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = blue, selectedTextColor = blue,
+                                selectedIconColor = cloud.text, selectedTextColor = cloud.text,
                                 unselectedIconColor = muted, unselectedTextColor = muted,
-                                indicatorColor = cloud.selected,
+                                indicatorColor = cloud.inset,
                             )
                         )
                     }
@@ -274,7 +293,7 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
         }) { pad ->
             BoxWithConstraints(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).imePadding()) {
                 val wide = maxWidth >= CloudSize.wideLayout
-                NavHost(nav,"0",modifier=Modifier.fillMaxSize(),enterTransition={ fadeIn() },exitTransition={ fadeOut() }) {
+                NavHost(nav,"0",modifier=Modifier.fillMaxSize(),enterTransition={ fadeIn(tween(140)) },exitTransition={ fadeOut(tween(120)) }) {
                     composable("0") {
                         if (s.profile == null) ConnectionScreen(s,access) { nav.navigate(SettingsPage.ACCOUNT.route) { launchSingleTop = true } }
                         else DriveScreen(vm,s,wide,{ nav.navigate(SettingsPage.ACCOUNT.route) { launchSingleTop = true } }) { vm.scan(); go(1) }
@@ -305,7 +324,7 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
             s.notice?.let { android.widget.Toast.makeText(context,it,android.widget.Toast.LENGTH_SHORT).show(); vm.clearNotice() }
         }
         s.offer?.takeIf { !s.busy && s.error==null && s.batch==null }?.let { offer ->
-            AlertDialog(onDismissRequest=vm::declineRestore,
+            AlertDialog(onDismissRequest=vm::declineRestore, containerColor=cloud.dialog, shape=CloudShape.dialog,
                 title={ Strong(stringResource(if (offer.cloud) R.string.offer_cloud else R.string.offer_json)) },
                 text={ Column(verticalArrangement=Arrangement.spacedBy(CloudSpace.sm)) {
                     Pill(stringResource(R.string.batch_count)+"  "+offer.count)
@@ -318,7 +337,7 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
         if (s.progress != null) {
             val p = s.progress!!
             val task=s.taskKind
-            AlertDialog(onDismissRequest={},confirmButton={
+            AlertDialog(onDismissRequest={}, containerColor=cloud.dialog, shape=CloudShape.dialog, confirmButton={
                 if (task!=null) TextButton(enabled=!s.stopping,onClick=vm::cancelTask) {
                     Text(stringResource(R.string.label_cancel),color=cloud.danger.ink)
                 }
@@ -336,7 +355,8 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
                 }
             })
         } else if (s.batch != null) BatchSheet(vm,s)
-        if (s.error != null) AlertDialog(onDismissRequest=vm::dismissError,title={ Strong(stringResource(R.string.label_action_incomplete)) },
+        if (s.error != null) AlertDialog(onDismissRequest=vm::dismissError, containerColor=cloud.dialog, shape=CloudShape.dialog,
+            title={ Strong(stringResource(R.string.label_action_incomplete)) },
             text={ Text(s.error.orEmpty()) },confirmButton={ TextButton(onClick=vm::dismissError) { Text(stringResource(R.string.label_close)) } })
         if (showSources) SourceSwitcherSheet(s, vm, access,
             openAccounts = { showSources = false; nav.navigate(SettingsPage.ACCOUNT.route) { launchSingleTop = true } },
@@ -368,9 +388,9 @@ private fun SourceSwitcherSheet(
             s.accounts.forEach { acc ->
                 val active = acc.key == s.account
                 Row(
-                    Modifier.fillMaxWidth().clip(CloudShape.card)
+                    Modifier.fillMaxWidth().clip(CloudShape.input)
                         .background(if (active) cloud.selected else cloud.inset)
-                        .border(if (active) 1.dp else CloudSize.cardBorder, if (active) blue.copy(alpha = 0.4f) else cloud.cardBorder, CloudShape.card)
+                        .border(CloudSize.cardBorder, if (active) blue.copy(alpha = 0.45f) else cloud.cardBorder, CloudShape.input)
                         .clickable(enabled = !s.busy) {
                             dismiss()
                             if (!active) vm.switch(acc)
@@ -379,11 +399,17 @@ private fun SourceSwitcherSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(CloudSpace.md)
                 ) {
-                    Box(Modifier.size(CloudSize.fileIcon).background(surface, CloudShape.fileIcon), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.size(CloudSize.fileIcon)
+                            .clip(CloudShape.fileIcon)
+                            .background(surface, CloudShape.fileIcon)
+                            .border(CloudSize.hairline, cloud.cardBorder, CloudShape.fileIcon),
+                        contentAlignment = Alignment.Center
+                    ) {
                         when {
-                            acc.isWebDav -> Glyph(Icons.Outlined.Dns, blue, 22)
-                            acc.isFolder -> FolderIcon(24.dp)
-                            else -> Glyph(Icons.Outlined.Cloud, blue, 22)
+                            acc.isWebDav -> Glyph(Icons.Outlined.Dns, if (active) blue else cloud.body, 20)
+                            acc.isFolder -> FolderIcon(22.dp)
+                            else -> Glyph(Icons.Outlined.Cloud, if (active) blue else cloud.body, 20)
                         }
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -395,23 +421,23 @@ private fun SourceSwitcherSheet(
                             else -> stringResource(R.string.label_alipan_connected)
                         })
                     }
-                    if (active) Glyph(Icons.Outlined.CheckCircle, blue, 22)
+                    if (active) Glyph(Icons.Outlined.CheckCircle, blue, 20)
                 }
             }
             Hairline()
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(CloudSpace.sm), verticalArrangement = Arrangement.spacedBy(CloudSpace.sm)) {
                 SoftButton(onClick = { dismiss(); access.ali() }, enabled = !s.busy) {
-                    Glyph(Icons.Outlined.Cloud, blue, 18)
+                    Glyph(Icons.Outlined.Cloud, cloud.body, 17)
                     Spacer(Modifier.width(CloudSpace.xs))
                     Text(stringResource(R.string.label_connect_alipan_2))
                 }
                 SoftButton(onClick = { dismiss(); access.webdav() }, enabled = !s.busy) {
-                    Glyph(Icons.Outlined.Dns, blue, 18)
+                    Glyph(Icons.Outlined.Dns, cloud.body, 17)
                     Spacer(Modifier.width(CloudSpace.xs))
                     Text(stringResource(R.string.webdav_add))
                 }
                 SoftButton(onClick = { dismiss(); access.folder() }, enabled = !s.busy) {
-                    Glyph(Icons.Outlined.FolderOpen, blue, 18)
+                    Glyph(Icons.Outlined.FolderOpen, cloud.body, 17)
                     Spacer(Modifier.width(CloudSpace.xs))
                     Text(stringResource(R.string.choose_folder))
                 }

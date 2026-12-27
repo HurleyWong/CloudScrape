@@ -23,21 +23,25 @@ internal object CloudSpace {
     val sheetPadding = xl
 }
 
+/** 圆角阶梯对齐 OpenUI radius-s / m / l / 3xl / 4xl 规范。 */
 internal object CloudShape {
-    val poster = RoundedCornerShape(10.dp)
-    val chip = RoundedCornerShape(10.dp)
-    val input = RoundedCornerShape(12.dp)
-    val fileIcon = RoundedCornerShape(12.dp)
-    val card = RoundedCornerShape(16.dp)
-    val group = RoundedCornerShape(20.dp)
-    val dialog = RoundedCornerShape(24.dp)
-    val sheet = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    val tag = RoundedCornerShape(6.dp)       // --openui-radius-s
+    val chip = RoundedCornerShape(8.dp)      // --openui-radius-m
+    val segment = RoundedCornerShape(8.dp)   // --openui-radius-m
+    val button = RoundedCornerShape(10.dp)   // --openui-radius-l
+    val poster = RoundedCornerShape(10.dp)   // --openui-radius-l
+    val input = RoundedCornerShape(10.dp)    // --openui-radius-l
+    val fileIcon = RoundedCornerShape(10.dp) // --openui-radius-l
+    val card = RoundedCornerShape(16.dp)     // --openui-radius-3xl
+    val group = RoundedCornerShape(16.dp)    // --openui-radius-3xl
+    val dialog = RoundedCornerShape(20.dp)   // --openui-radius-4xl
+    val sheet = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
     val first = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
     val last = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
     val pill = RoundedCornerShape(50)
     val avatar = CircleShape
     val material = Shapes(
-        extraSmall = poster,
+        extraSmall = tag,
         small = input,
         medium = card,
         large = group,
@@ -55,37 +59,37 @@ internal object CloudSize {
     val dialogHeight = 760.dp
     val loginWidth = 480.dp
     val illustrationWidth = 184.dp
-    val emptyIcon = 64.dp
+    val emptyIcon = 60.dp
     val minTouch = 48.dp
-    val minButtonHeight = 52.dp
-    val minRowHeight = 72.dp
+    val minButtonHeight = 48.dp
+    val minRowHeight = 68.dp
     val minSettingHeight = 56.dp
     val minToggleHeight = 52.dp
-    val filterVisualHeight = 34.dp
+    val filterVisualHeight = 32.dp
     val badgeDot = 6.dp
     val iconSmall = 18.dp
-    val icon = 24.dp
+    val icon = 22.dp
     val iconStroke = 1.8.dp
     val fileIcon = 40.dp
-    val avatar = 48.dp
+    val avatar = 46.dp
     val dividerInset = CloudSpace.cardPadding + fileIcon + CloudSpace.iconGap
-    val hairline = 0.5.dp
-    val cardBorder = 0.75.dp
-    val capacityBar = 6.dp
+    val hairline = 0.75.dp
+    val cardBorder = 1.dp
+    val capacityBar = 5.dp
     val timelineDot = 8.dp
     val posterWidth = 76.dp
     val heroPosterWidth = 84.dp
     val searchPosterWidth = 52.dp
     val widePosterWidth = 88.dp
     const val posterRatio = 2f / 3f
-    val posterElevation = 2.dp
+    val posterElevation = 1.dp
     val surfaceElevation = 0.dp
-    val navIcon = icon
-    val minNavContentHeight = 64.dp // 不含系统手势导航区
+    val navIcon = 22.dp
+    val minNavContentHeight = 62.dp // 不含系统手势导航区
 }
 
 internal object CloudMotion {
-    const val pressMillis = 100
-    const val colorMillis = 160
-    const val rippleAlpha = 0.10f
+    const val pressMillis = 110
+    const val colorMillis = 150
+    const val rippleAlpha = 0.08f
 }

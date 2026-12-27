@@ -120,7 +120,9 @@ internal class UpdateFiles(private val app: Context) {
         Intent(Intent.ACTION_VIEW).setDataAndType(
             FileProvider.getUriForFile(app, "${app.packageName}.updates", file),
             "application/vnd.android.package-archive"
-        ).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        )
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
     }
 }
 

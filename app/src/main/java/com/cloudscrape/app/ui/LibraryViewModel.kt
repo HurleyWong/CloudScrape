@@ -53,9 +53,9 @@ data class State(
     } == true
 }
 class LibraryViewModel(app: Application) : AndroidViewModel(app) {
-    private val vault = Vault(app)
-    private val database = LibraryDatabase.open(app)
-    private val dao = database.dao()
+    private val vault by lazy { Vault(app) }
+    private val database by lazy { LibraryDatabase.open(app) }
+    private val dao by lazy { database.dao() }
     private val resolver = app.contentResolver
     private val mutable = MutableStateFlow(State(loaded=false))
     val ui = mutable.asStateFlow()
@@ -101,20 +101,20 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
 
     private lateinit var provider: CloudStorageProvider
     private lateinit var catalog: Catalog
-    private val engine = OpenListEngine.shared(app,vault)
+    private val engine by lazy { OpenListEngine.shared(app, vault) }
     private val binding = MutableStateFlow<AliBinding?>(null)
     internal val aliBinding = binding.asStateFlow()
     private var loginJob: Job? = null
     private var waitingLogin: OpenListLogin? = null
     internal fun returnedFromAli() { waitingLogin?.clientReturned() }
 
-    private fun resumeAliLogin() {
-        val raw = vault.read(PendingAliLogin.KEY)
+    private suspend fun resumeAliLogin() {
+        val raw = withContext(Dispatchers.IO) { vault.read(PendingAliLogin.KEY) }
         if (raw.isBlank()) return
         val pending = runCatching { codec.decodeFromString<PendingAliLogin>(raw) }.getOrNull()
         val prior = s.accounts.find { it.key == pending?.priorKey }
         if (pending == null || !pending.valid() || (pending.priorKey != null && prior == null)) {
-            vault.put(PendingAliLogin.KEY,"")
+            withContext(Dispatchers.IO) { vault.put(PendingAliLogin.KEY, "") }
             return
         }
         replacing = prior
@@ -507,24 +507,32 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try { block() } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
-                if (e is ExpiredGrant && !connectionFailure) expired(s.account)
+                if (e is ExpiredGrant && !connectionFailure) withContext(Dispatchers.IO) { expired(s.account) }
                 set { copy(error=e.reason()) }
             }
-            finally { set { copy(busy=false,progress=null,accounts=vault.accounts()) } }
+            finally {
+                val latest = withContext(NonCancellable + Dispatchers.IO) { vault.accounts() }
+                set { copy(busy=false,progress=null,accounts=latest) }
+            }
         }
     }
     init {
         job {
-            val r = dao.rules()?.let { codec.decodeFromString<Rules>(it.json) } ?: Rules()
-            val accounts = vault.accounts()
-            val savedSort = sortPreferences.read()
-            set { copy(loaded=true,rules=r,keys=vault.keys(),accounts=accounts,sort=savedSort) }
-            val active = accounts.firstOrNull { it.key == vault.read("active") } ?: accounts.firstOrNull()
-            val task = queue.pending()
+            val (r, accounts, keys, savedSort, activeKey) = withContext(Dispatchers.IO) {
+                val rules = dao.rules()?.let { codec.decodeFromString<Rules>(it.json) } ?: Rules()
+                val accs = vault.accounts()
+                val ks = vault.keys()
+                val sort = sortPreferences.read()
+                val currentKey = vault.read("active")
+                StartupSnapshot(rules, accs, ks, sort, currentKey)
+            }
+            set { copy(loaded=true,rules=r,keys=keys,accounts=accounts,sort=savedSort) }
+            val active = accounts.firstOrNull { it.key == activeKey } ?: accounts.firstOrNull()
+            val task = withContext(Dispatchers.IO) { queue.pending() }
             if (active != null && task != null) {
                 val spec=withContext(Dispatchers.IO) { task.request() }
                 val result=observe(task,spec)
-                val latest=vault.accounts().firstOrNull { it.key==active.key } ?: active
+                val latest=withContext(Dispatchers.IO) { vault.accounts() }.firstOrNull { it.key==active.key } ?: active
                 connect(latest)
                 if (spec.account==s.account && spec.drive==s.profile?.drive) {
                     receive(task,spec,result,false)
@@ -537,6 +545,14 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             if (binding.value == null) resumeAliLogin()
         }
     }
+
+    private data class StartupSnapshot(
+        val rules: Rules,
+        val accounts: List<Account>,
+        val keys: Keys,
+        val sort: SortOption,
+        val activeKey: String,
+    )
     fun dismissError() = set { copy(error=null) }
     fun pick(id: String) = set { copy(picked=if (id in picked) picked-id else picked+id) }
     fun pickAll() = set { copy(picked=if (picked.isEmpty()) files.filter { it.video || it.folder }.map { it.id }.toSet() else emptySet()) }

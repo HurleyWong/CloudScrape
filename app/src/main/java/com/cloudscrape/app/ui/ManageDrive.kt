@@ -31,7 +31,8 @@ import com.cloudscrape.app.ui.theme.*
     }
     val full=value.text+suffix
     val valid=value.text.isNotBlank() && SafeName.valid(full)
-    AlertDialog(onDismissRequest=close,title={ Strong(stringResource(R.string.manual_rename)) },
+    AlertDialog(onDismissRequest=close, containerColor=cloud.dialog, shape=CloudShape.dialog,
+        title={ Strong(stringResource(R.string.manual_rename)) },
         text={
             Column(verticalArrangement=Arrangement.spacedBy(CloudSpace.md)) {
                 Sub(file.name)
@@ -68,7 +69,7 @@ import com.cloudscrape.app.ui.theme.*
         }
     }
     if (action==1) NameDialog(file,file.name,{ action=0 }) { vm.rename(file,it) }
-    if (action==2) AlertDialog(onDismissRequest={ action=0 },
+    if (action==2) AlertDialog(onDismissRequest={ action=0 }, containerColor=cloud.dialog, shape=CloudShape.dialog,
         icon={ Glyph(if (file.folder) Icons.Outlined.Warning else Icons.Outlined.DeleteOutline,danger,32) },
         title={ Strong(stringResource(R.string.trash_title)) },
         text={

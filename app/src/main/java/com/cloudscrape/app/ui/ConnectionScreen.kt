@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -227,10 +228,8 @@ private fun pickerIntent() = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
                                 })
                             }
                         }
-                        Column(Modifier.fillMaxWidth().background(panel,shape).padding(CloudSpace.md),
-                            verticalArrangement=Arrangement.spacedBy(CloudSpace.sm)) {
-                            Text(stringResource(R.string.ol_via),fontWeight=FontWeight.SemiBold,color=cloud.brand.ink,style=CloudType.fileName)
-                            Text(stringResource(R.string.ol_scope),style=CloudType.path)
+                        OpenUiCallout(tone = cloud.brand, title = stringResource(R.string.ol_via)) {
+                            Text(stringResource(R.string.ol_scope),style=CloudType.path,color=cloud.text)
                             Sub(stringResource(R.string.ol_privacy))
                         }
                         state.error?.let { Text(it,color=cloud.warning.ink,style=CloudType.path) }
@@ -315,10 +314,14 @@ private fun pickerIntent() = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
 
 @Composable fun ConnectionScreen(s: State, access: AccessActions, settings: () -> Unit) {
     Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-        Column(Modifier.widthIn(max=CloudSize.loginWidth).fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(horizontal=CloudSpace.pageHorizontal,vertical=CloudSpace.md)
-            .background(surface,CloudShape.group).padding(CloudSpace.xl),
-            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(CloudSpace.md)) {
+        Column(
+            Modifier.widthIn(max=CloudSize.loginWidth).fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal=CloudSpace.pageHorizontal,vertical=CloudSpace.md)
+                .clip(CloudShape.group).background(surface)
+                .border(CloudSize.cardBorder, cloud.cardBorder, CloudShape.group)
+                .padding(CloudSpace.xl),
+            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(CloudSpace.md)
+        ) {
             LibraryMark()
             Text(stringResource(R.string.connect_library),style=CloudType.pageTitle,textAlign=TextAlign.Center)
             Text(stringResource(R.string.connect_intro),style=CloudType.introduction,color=cloud.body,textAlign=TextAlign.Center)

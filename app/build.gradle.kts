@@ -14,13 +14,45 @@ android {
         applicationId = "com.cloudscrape.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 12
+        versionCode = 13
         testInstrumentationRunner = "com.cloudscrape.verify.BridgeCheck"
-        versionName = "1.8.1"
+        versionName = "1.9.0"
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
     }
-    packaging.jniLibs {
-        useLegacyPackaging = true
-        keepDebugSymbols += "**/libopenlist.so"
+    androidResources {
+        localeFilters += listOf("en", "zh", "zh-rCN")
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += "**/libopenlist.so"
+        }
+        resources {
+            excludes += setOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "/META-INF/LICENSE*",
+                "/META-INF/NOTICE*",
+                "/META-INF/*.kotlin_module",
+                "/META-INF/*.version",
+                "/META-INF/CHANGES",
+                "/META-INF/README*",
+                "DebugProbesKt.bin",
+                "kotlin-tooling-metadata.json",
+                "kotlin/**/*.kotlin_builtins",
+            )
+        }
     }
     bundle { language { enableSplit = false } }
     buildFeatures { compose = true; buildConfig = true }
