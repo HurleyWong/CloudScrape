@@ -14,7 +14,9 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -84,6 +86,12 @@ internal fun SettingsScreen(
                         }
                     }
                     Hairline()
+                    TextButton(enabled=!s.busy,onClick=access.webdav,modifier=Modifier.fillMaxWidth()) {
+                        Glyph(Icons.Outlined.Dns,blue,20)
+                        Spacer(Modifier.width(CloudSpace.sm))
+                        Text(stringResource(R.string.webdav_add),style=CloudType.filter)
+                    }
+                    Hairline()
                     TextButton(enabled=!s.busy,onClick=access.folder,modifier=Modifier.fillMaxWidth()) {
                         Glyph(Icons.Outlined.FolderOpen,blue,20)
                         Spacer(Modifier.width(CloudSpace.sm))
@@ -129,54 +137,150 @@ internal fun SettingsScreen(
                     }
                     Sub("This product uses the TMDB API but is not endorsed or certified by TMDB.")
                 }
-                SettingsPage.AI -> Block {
-                    Sub(stringResource(R.string.label_filenames_go_to_this_endpoint_on_manual_requests))
-                    Entry("HTTPS Base URL",k.endpoint) { k=k.copy(endpoint=it.trim()) }
-                    Entry("Model",k.model) { k=k.copy(model=it.trim()) }
-                    Entry("AI API Key",k.ai,secret=true) { k=k.copy(ai=it.trim()) }
-                    Toggle(stringResource(R.string.label_use_for_uncertain_names),r.aiAuto) { r=r.copy(aiAuto=it) }
-                }
-                SettingsPage.NAMES -> Block {
-                    Sub(stringResource(R.string.label_start_with_title_end_in_ext_fields)+
-                        " · {originalTitle} {year} {resolution} {source} {videoCodec} {audio} {season:02d} {episode:02d} {episodeTitle}")
-                    Entry(kindName(Kind.MOVIE),r.movie) { r=r.copy(movie=it) }; Sub(Naming.sample(r,0))
-                    Entry(kindName(Kind.TV),r.series) { r=r.copy(series=it) }; Sub(Naming.sample(r,1))
-                    Entry(stringResource(R.string.label_special),r.special) { r=r.copy(special=it) }; Sub(Naming.sample(r,2))
-                    FlowRow {
-                        TextButton(onClick={ val d=Rules(); r=r.copy(movie=d.movie,series=d.series,special=d.special) }) { Text(stringResource(R.string.label_vidhub_defaults)) }
-                        TextButton(onClick={ r=r.copy(movie="{title}.{originalTitle}.{year}.{resolution}.{ext}") }) { Text(stringResource(R.string.label_bilingual_films)) }
-                    }
-                }
-                SettingsPage.ORGANIZE -> Block {
-                    Toggle(stringResource(R.string.rename_files),r.renameFiles) { r=r.copy(renameFiles=it) }
-                    Hairline()
-                    Toggle(stringResource(R.string.rename_folders),r.renameFolders) { r=r.copy(renameFolders=it) }
-                    if (r.renameFolders) {
-                        Sub(stringResource(R.string.folder_hint))
-                        Entry(stringResource(R.string.movie_folder),r.movieFolder) { r=r.copy(movieFolder=it) }
-                        Entry(stringResource(R.string.series_folder),r.seriesFolder) { r=r.copy(seriesFolder=it) }
+                SettingsPage.AI -> {
+                    Block {
+                        Strong(stringResource(R.string.ai_presets_title))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(CloudSpace.sm), verticalArrangement = Arrangement.spacedBy(CloudSpace.xs)) {
+                            AiPreset.entries.forEach { preset ->
+                                Choice(
+                                    selected = k.endpoint.trimEnd('/') == preset.endpoint.trimEnd('/'),
+                                    onClick = { editor.editAi(k.copy(endpoint = preset.endpoint, model = preset.model)) },
+                                    label = { Text(preset.label, style = CloudType.filter) }
+                                )
+                            }
+                        }
                         Hairline()
-                        Toggle(stringResource(R.string.rename_seasons),r.renameSeasons) { r=r.copy(renameSeasons=it) }
-                        if (r.renameSeasons) Entry(stringResource(R.string.season_folder),r.seasonFolder) { r=r.copy(seasonFolder=it) }
+                        Sub(stringResource(R.string.label_filenames_go_to_this_endpoint_on_manual_requests))
+                        Entry("HTTPS Base URL",k.endpoint) { editor.editAi(k.copy(endpoint=it.trim())) }
+                        Entry("Model",k.model) { editor.editAi(k.copy(model=it.trim())) }
+                        Entry("AI API Key",k.ai,secret=true) { editor.editAi(k.copy(ai=it.trim())) }
+                        val testingAi = editor.checkingAi.value
+                        SoftButton(onClick = editor::testAiConnection, enabled = !testingAi && k.ai.isNotBlank() && !s.busy) {
+                            if (testingAi) CircularProgressIndicator(Modifier.size(CloudSize.iconSmall), strokeWidth = CloudSize.iconStroke)
+                            else Glyph(Icons.Outlined.NetworkCheck, LocalContentColor.current, 18)
+                            Spacer(Modifier.width(CloudSpace.sm))
+                            Text(stringResource(if (testingAi) R.string.ai_testing else R.string.ai_test))
+                        }
+                        editor.aiResult.value?.let { check ->
+                            val msg = when (check) {
+                                AiCheck.OK -> R.string.ai_ready
+                                AiCheck.INVALID -> R.string.ai_invalid
+                                AiCheck.FORMAT -> R.string.ai_format
+                                AiCheck.NETWORK -> R.string.ai_network
+                                AiCheck.UNAVAILABLE -> R.string.ai_unavailable
+                            }
+                            Text(
+                                stringResource(msg), style = CloudType.path,
+                                color = if (check == AiCheck.OK) cloud.success.ink else cloud.danger.ink
+                            )
+                        }
+                        Hairline()
+                        Toggle(stringResource(R.string.label_use_for_uncertain_names),r.aiAuto) { r=r.copy(aiAuto=it) }
                     }
-                    Hairline()
-                    Toggle(stringResource(R.string.label_strict),r.strict) { r=r.copy(strict=it) }
-                    Hairline()
-                    Toggle(stringResource(R.string.label_sync_sidecars),r.sync) { r=r.copy(sync=it) }
-                    Hairline()
-                    Toggle(stringResource(R.string.label_organize_into_folders),r.archive) { r=r.copy(archive=it) }
-                    if (r.archive) Sub(stringResource(R.string.label_create_title_and_season_folders_under_the_scan_r))
-                    Hairline()
-                    Toggle(stringResource(R.string.label_upload_nfo),r.nfo) { r=r.copy(nfo=it) }
-                    Hairline()
-                    Toggle(stringResource(R.string.label_upload_posters),r.poster) { r=r.copy(poster=it) }
-                    Hairline()
-                    FlowRow(horizontalArrangement=Arrangement.spacedBy(CloudSpace.sm)) {
-                        Conflict.entries.forEach { c -> Choice(r.conflict==c,{ r=r.copy(conflict=c) },{ Text(conflictLabel(c)) }) }
+                }
+                SettingsPage.NAMES -> {
+                    var activeField by rememberSaveable { mutableIntStateOf(0) }
+                    Block {
+                        Strong(stringResource(R.string.preset_title))
+                        Sub(stringResource(R.string.preset_subtitle))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(CloudSpace.sm), verticalArrangement = Arrangement.spacedBy(CloudSpace.xs)) {
+                            PlayerStrategy.entries.forEach { preset ->
+                                Choice(
+                                    selected = r.playerPreset == preset.id,
+                                    onClick = { r = preset.apply(r) },
+                                    label = { Text(preset.displayName, style = CloudType.filter) }
+                                )
+                            }
+                        }
+                        PlayerStrategy.from(r.playerPreset)?.let { current ->
+                            val desc = when (current) {
+                                PlayerStrategy.INFUSE -> R.string.preset_infuse_desc
+                                PlayerStrategy.VIDHUB -> R.string.preset_vidhub_desc
+                                PlayerStrategy.EMBY -> R.string.preset_emby_desc
+                                PlayerStrategy.PLEX -> R.string.preset_plex_desc
+                                PlayerStrategy.KODI -> R.string.preset_kodi_desc
+                            }
+                            Text(stringResource(desc), style = CloudType.metadata, color = cloud.brand.ink)
+                        }
                     }
-                    if (r.conflict==Conflict.IGNORE) Sub(stringResource(R.string.label_the_provider_may_allow_duplicates_or_reject_writ))
-                    Sub(stringResource(R.string.label_write_interval)+" · ${r.interval} ms")
-                    Slider(r.interval.toFloat(),{ r=r.copy(interval=it.toInt()/50*50) },valueRange=300f..2000f)
+                    Block {
+                        Sub(stringResource(R.string.label_start_with_title_end_in_ext_fields))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(CloudSpace.sm)) {
+                            Choice(activeField == 0, { activeField = 0 }, { Text(kindName(Kind.MOVIE), style = CloudType.metadata) })
+                            Choice(activeField == 1, { activeField = 1 }, { Text(kindName(Kind.TV), style = CloudType.metadata) })
+                            Choice(activeField == 2, { activeField = 2 }, { Text(stringResource(R.string.label_special), style = CloudType.metadata) })
+                        }
+                        Sub(stringResource(R.string.template_insert_vars))
+                        val chips = listOf("{originalTitle}", "{year}", "{resolution}", "{hdr}", "{source}", "{videoCodec}", "{audio}", "{season:02d}", "{episode:02d}", "{episodeTitle}", "{tmdbId}")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            chips.forEach { token ->
+                                Box(
+                                    Modifier.clip(CloudShape.chip).background(cloud.selected)
+                                        .clickable {
+                                            fun insert(t: String): String =
+                                                if (t.endsWith(".{ext}")) t.removeSuffix(".{ext}") + "." + token + ".{ext}" else t + token
+                                            r = when (activeField) {
+                                                0 -> r.copy(movie = insert(r.movie), playerPreset = "custom")
+                                                1 -> r.copy(series = insert(r.series), playerPreset = "custom")
+                                                else -> r.copy(special = insert(r.special), playerPreset = "custom")
+                                            }
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                                ) {
+                                    Text("+ $token", style = CloudType.badge, color = cloud.brand.ink)
+                                }
+                            }
+                        }
+                        Entry(kindName(Kind.MOVIE),r.movie) { activeField = 0; r=r.copy(movie=it, playerPreset="custom") }; Sub(Naming.sample(r,0))
+                        Entry(kindName(Kind.TV),r.series) { activeField = 1; r=r.copy(series=it, playerPreset="custom") }; Sub(Naming.sample(r,1))
+                        Entry(stringResource(R.string.label_special),r.special) { activeField = 2; r=r.copy(special=it, playerPreset="custom") }; Sub(Naming.sample(r,2))
+                        FlowRow {
+                            TextButton(onClick={ val d=Rules(); r=r.copy(movie=d.movie,series=d.series,special=d.special,playerPreset="vidhub") }) { Text(stringResource(R.string.label_vidhub_defaults)) }
+                            TextButton(onClick={ r=r.copy(movie="{title}.{originalTitle}.{year}.{resolution}.{ext}",playerPreset="custom") }) { Text(stringResource(R.string.label_bilingual_films)) }
+                        }
+                    }
+                    TreePreviewCard(r)
+                }
+                SettingsPage.ORGANIZE -> {
+                    Block {
+                        Toggle(stringResource(R.string.rename_files),r.renameFiles) { r=r.copy(renameFiles=it) }
+                        Hairline()
+                        Toggle(stringResource(R.string.rename_folders),r.renameFolders) { r=r.copy(renameFolders=it) }
+                        if (r.renameFolders) {
+                            Sub(stringResource(R.string.folder_hint))
+                            Entry(stringResource(R.string.movie_folder),r.movieFolder) { r=r.copy(movieFolder=it) }
+                            Entry(stringResource(R.string.series_folder),r.seriesFolder) { r=r.copy(seriesFolder=it) }
+                            Hairline()
+                            Toggle(stringResource(R.string.rename_seasons),r.renameSeasons) { r=r.copy(renameSeasons=it) }
+                            if (r.renameSeasons) Entry(stringResource(R.string.season_folder),r.seasonFolder) { r=r.copy(seasonFolder=it) }
+                        }
+                        Hairline()
+                        Toggle(stringResource(R.string.label_strict),r.strict) { r=r.copy(strict=it) }
+                        Hairline()
+                        Toggle(stringResource(R.string.label_sync_sidecars),r.sync) { r=r.copy(sync=it) }
+                        Hairline()
+                        Toggle(stringResource(R.string.label_organize_into_folders),r.archive) { r=r.copy(archive=it) }
+                        if (r.archive) Sub(stringResource(R.string.label_create_title_and_season_folders_under_the_scan_r))
+                        Hairline()
+                        Toggle(stringResource(R.string.label_upload_nfo),r.nfo) { r=r.copy(nfo=it) }
+                        Hairline()
+                        Toggle(stringResource(R.string.organize_tvshow_nfo),r.tvshowNfo) { r=r.copy(tvshowNfo=it) }
+                        Hairline()
+                        Toggle(stringResource(R.string.label_upload_posters),r.poster) { r=r.copy(poster=it) }
+                        Hairline()
+                        Toggle(stringResource(R.string.organize_fanart),r.fanart) { r=r.copy(fanart=it) }
+                        Hairline()
+                        Toggle(stringResource(R.string.organize_folder_cover),r.folderCover) { r=r.copy(folderCover=it) }
+                        if (r.tvshowNfo || r.fanart || r.folderCover) Sub(stringResource(R.string.organize_artwork_hint))
+                        Hairline()
+                        FlowRow(horizontalArrangement=Arrangement.spacedBy(CloudSpace.sm)) {
+                            Conflict.entries.forEach { c -> Choice(r.conflict==c,{ r=r.copy(conflict=c) },{ Text(conflictLabel(c)) }) }
+                        }
+                        if (r.conflict==Conflict.IGNORE) Sub(stringResource(R.string.label_the_provider_may_allow_duplicates_or_reject_writ))
+                        Sub(stringResource(R.string.label_write_interval)+" · ${r.interval} ms")
+                        Slider(r.interval.toFloat(),{ r=r.copy(interval=it.toInt()/50*50) },valueRange=300f..2000f)
+                    }
+                    TreePreviewCard(r)
                 }
                 SettingsPage.BACKUP -> HistoryBackupCard(vm, s, stringResource(R.string.ui_backup))
                 SettingsPage.APPEARANCE -> AppearanceScreen()
@@ -215,5 +319,34 @@ internal fun SettingsScreen(
         } })
     if (confirm) Confirm(stringResource(R.string.label_save_and_clear_preview),stringResource(R.string.label_rescan_to_use_these_rules),{ confirm=false }) { vm.save(r,k) }
     forget?.let { a -> Confirm(stringResource(R.string.label_remove_local_credentials),if (a.isOpenList) stringResource(R.string.ol_revoke) else a.nickname,{ forget=null }) { vm.remove(a) } }
+}
+
+@Composable
+private fun TreePreviewCard(rules: Rules) {
+    var tv by rememberSaveable { mutableStateOf(true) }
+    val lines = remember(rules, tv) { ScraperPreview.treeLines(rules, tv) }
+    Block {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Glyph(Icons.Outlined.AccountTree, blue, 20)
+            Spacer(Modifier.width(CloudSpace.sm))
+            Strong(stringResource(R.string.template_tree_title), Modifier.weight(1f))
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(CloudSpace.sm)) {
+            Choice(!tv, { tv = false }, { Text(stringResource(R.string.template_tree_movie), style = CloudType.metadata) })
+            Choice(tv, { tv = true }, { Text(stringResource(R.string.template_tree_tv), style = CloudType.metadata) })
+        }
+        Column(
+            Modifier.fillMaxWidth().clip(CloudShape.input).background(cloud.inset).padding(CloudSpace.md),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            lines.forEach { line ->
+                Text(
+                    line,
+                    style = CloudType.metadata.copy(fontFamily = FontFamily.Monospace),
+                    color = if (line.endsWith("/")) cloud.brand.ink else cloud.text
+                )
+            }
+        }
+    }
 }
 

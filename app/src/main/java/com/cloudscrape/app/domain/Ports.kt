@@ -27,5 +27,6 @@ interface Catalog {
     suspend fun groups(id: Int): List<Group>
     suspend fun episode(id: Int, season: Int, number: Int, group: String? = null): Episode?
     suspend fun poster(show: Show): ByteArray
+    suspend fun backdrop(show: Show): ByteArray = throw UnsupportedOperationException("No backdrop")
 }
 fun interface AiNameResolver { suspend fun resolve(name: String): Parsed }

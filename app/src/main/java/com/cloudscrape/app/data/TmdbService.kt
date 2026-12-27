@@ -17,7 +17,10 @@ interface TmdbService {
     @GET("tv/episode_group/{group}") suspend fun group(@Path("group") group: String, @Query("language") lang: String): OrderDto
     @GET("tv/{id}/season/{season}") suspend fun season(@Path("id") id: Int, @Path("season") season: Int, @Query("language") lang: String): SeasonDto
 }
-interface Posters { @GET("w500/{file}") suspend fun download(@Path("file") file: String): ResponseBody }
+interface Posters {
+    @GET("w780/{file}") suspend fun download(@Path("file") file: String): ResponseBody
+    @GET("w1280/{file}") suspend fun backdrop(@Path("file") file: String): ResponseBody
+}
 
 @kotlinx.serialization.Serializable
 data class TmdbValidation(val success: Boolean = false)
@@ -115,5 +118,9 @@ class TmdbCatalog(private val key: String, private val lang: String, private val
     override suspend fun poster(show: Show): ByteArray {
         require(show.poster.isNotBlank()) { "No poster" }
         return gate.send { service<Posters>("https://image.tmdb.org/t/p/").download(show.poster.removePrefix("/")).use { it.bytes() } }
+    }
+    override suspend fun backdrop(show: Show): ByteArray {
+        require(show.backdrop.isNotBlank()) { "No backdrop" }
+        return gate.send { service<Posters>("https://image.tmdb.org/t/p/").backdrop(show.backdrop.removePrefix("/")).use { it.bytes() } }
     }
 }

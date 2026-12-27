@@ -34,25 +34,44 @@ import com.cloudscrape.app.ui.theme.*
     val p = s.profile
     val context = LocalContext.current
     val fraction = (p?.used?.toFloat() ?: 0f)/(p?.total ?: 1L).coerceAtLeast(1L)
+    val videoCount = remember(s.files) { s.files.count { it.video } }
+    val folderCount = remember(s.files) { s.files.count { it.folder } }
+    val avatarGradient = Brush.linearGradient(listOf(cloud.brand.accent, cloud.brandGradientEnd))
     Column(
         Modifier.fillMaxWidth().clip(CloudShape.group).background(surface)
+            .border(CloudSize.cardBorder, cloud.cardBorder, CloudShape.group)
             .clickable(onClick = settings).padding(CloudSpace.cardPadding),
         verticalArrangement = Arrangement.spacedBy(CloudSpace.sm)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(CloudSpace.md)) {
-            Box(Modifier.size(CloudSize.avatar).clip(CloudShape.avatar).background(cloud.selected),
-                contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size(CloudSize.avatar).clip(CloudShape.avatar)
+                    .then(if (p?.avatar.isNullOrBlank() && !s.folderSource) Modifier.background(avatarGradient) else Modifier.background(cloud.selected)),
+                contentAlignment = Alignment.Center
+            ) {
                 if (p?.avatar.isNullOrBlank()) {
-                    if (s.folderSource) FolderIcon(CloudSize.icon) else Glyph(Icons.Outlined.Cloud, blue, 26)
+                    when {
+                        s.webDavSource -> Glyph(Icons.Outlined.Dns, cloud.onBrand, 24)
+                        s.folderSource -> FolderIcon(CloudSize.icon)
+                        else -> Glyph(Icons.Outlined.Cloud, cloud.onBrand, 25)
+                    }
                 } else AsyncImage(p?.avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(CloudSpace.xs)) {
                 Text(p?.name ?: stringResource(R.string.label_connect), style = CloudType.sectionTitle,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Pill(if (s.folderSource) stringResource(R.string.folder_access_granted)
-                    else if (p == null) stringResource(R.string.label_sign_in)
-                    else stringResource(R.string.label_alipan_connected), if (p == null) muted else mint)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(CloudSpace.xs), verticalArrangement = Arrangement.spacedBy(CloudSpace.xs)) {
+                    Pill(when {
+                        s.webDavSource -> stringResource(R.string.webdav_connected)
+                        s.folderSource -> stringResource(R.string.folder_access_granted)
+                        p == null -> stringResource(R.string.label_sign_in)
+                        else -> stringResource(R.string.label_alipan_connected)
+                    }, if (p == null) muted else mint)
+                    if (s.files.isNotEmpty()) {
+                        MicroTag(stringResource(R.string.drive_video_summary, videoCount, folderCount), cloud.body, cloud.inset)
+                    }
+                }
             }
             Glyph(Icons.Outlined.ChevronRight)
         }
@@ -68,17 +87,26 @@ import com.cloudscrape.app.ui.theme.*
 
 @Composable fun DriveScreen(vm: LibraryViewModel,s: State,wide: Boolean,settings: ()->Unit,scan: ()->Unit) {
     var grid by rememberSaveable { mutableStateOf(false) }
+    var videosOnly by rememberSaveable { mutableStateOf(false) }
+    var showCreateFolder by rememberSaveable { mutableStateOf(false) }
     val query = s.find
     if (query != null && query.entered == null) {
         DriveSearchScreen(vm,s,query,settings,scan)
         return
     }
+    val visibleFiles = remember(s.files, videosOnly) {
+        if (videosOnly) s.files.filter { it.video || it.folder } else s.files
+    }
+    val hasVideos = remember(s.files) { s.files.any { it.video } }
     val folder = s.here.id
     // Full-span rows are account (narrow only), path and the pinned sort bar.
     val headers = if (wide) 2 else 3
     var showSort by rememberSaveable(folder, s.account) { mutableStateOf(false) }
     if (showSort) {
         DriveSortSheet(s.sort, s.files, !s.busy, vm::changeSort) { showSort = false }
+    }
+    if (showCreateFolder) {
+        CreateFolderDialog({ showCreateFolder = false }) { vm.createFolder(it) }
     }
     val ticket = s.directoryGeneration
     val bookmark = remember(folder, grid, ticket, headers) { vm.position(folder, grid) }
@@ -173,18 +201,35 @@ import com.cloudscrape.app.ui.theme.*
                                     }
                                 }
                                 TextButton(onClick=vm::pickAll,enabled=!s.busy) { Text(if (s.picked.isEmpty()) stringResource(R.string.label_all) else stringResource(R.string.label_clear)) }
+                                Symbol(Icons.Outlined.CreateNewFolder, stringResource(R.string.drive_new_folder), if (s.busy) cloud.disabled else muted) {
+                                    if (!s.busy) showCreateFolder = true
+                                }
                                 Symbol(if (grid) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,stringResource(R.string.label_switch_view)) { saveViewport(); grid=!grid }
+                            }
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = CloudSpace.xs),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(CloudSpace.sm)
+                            ) {
+                                Choice(videosOnly, { videosOnly = !videosOnly }, { Text(stringResource(R.string.drive_videos_only), style = CloudType.metadata) }, enabled = !s.busy)
+                                if (hasVideos) {
+                                    val allVideosPicked = remember(s.files, s.picked) {
+                                        val vids = s.files.filter { it.video }
+                                        vids.isNotEmpty() && vids.all { it.id in s.picked } && s.picked.size == vids.size
+                                    }
+                                    Choice(allVideosPicked, vm::pickVideosOnly, { Text(stringResource(R.string.drive_select_videos), style = CloudType.metadata) }, enabled = !s.busy)
+                                }
                             }
                         }
                     }
                     stickyHeader {
-                        DriveSortBar(s.sort, s.files.size, !s.busy) { showSort = true }
+                        DriveSortBar(s.sort, visibleFiles.size, !s.busy) { showSort = true }
                     }
-                    if (s.files.isEmpty() && !s.busy) item(span={ GridItemSpan(maxLineSpan) }) {
+                    if (visibleFiles.isEmpty() && !s.busy) item(span={ GridItemSpan(maxLineSpan) }) {
                         Empty(Icons.Outlined.FolderOpen,stringResource(R.string.label_no_files),stringResource(R.string.label_check_the_account_or_open_another_folder))
                     }
-                    itemsIndexed(s.files,key={ _, file -> file.id }) { index, f ->
-                        DriveEntry(vm,s,f,index,s.files.size,grid,f.id in s.picked,
+                    itemsIndexed(visibleFiles,key={ _, file -> file.id }) { index, f ->
+                        DriveEntry(vm,s,f,index,visibleFiles.size,grid,f.id in s.picked,
                             pick={ vm.pick(f.id) },enter={ openPath(s.crumbs+f) })
                     }
                 }
@@ -197,10 +242,40 @@ import com.cloudscrape.app.ui.theme.*
     }
 }
 
+@Composable private fun CreateFolderDialog(close: () -> Unit, create: (String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    val trimmed = name.trim()
+    val valid = trimmed.isNotEmpty() && SafeName.valid(trimmed)
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Strong(stringResource(R.string.drive_new_folder)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(CloudSpace.sm)) {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    shape = CloudShape.input, isError = name.isNotEmpty() && !valid,
+                    label = { Text(stringResource(R.string.drive_folder_name)) }
+                )
+                if (name.isNotEmpty() && !valid) {
+                    Text(stringResource(R.string.bad_name), style = CloudType.metadata, color = cloud.danger.ink)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = valid, onClick = { close(); create(trimmed) }) {
+                Text(stringResource(R.string.label_confirm))
+            }
+        },
+        dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.label_cancel)) } }
+    )
+}
+
 @Composable internal fun DriveEntry(vm: LibraryViewModel, s: State, f: CloudFile, index: Int, count: Int,
     grid: Boolean, select: Boolean, path: String? = null, pick: () -> Unit, enter: () -> Unit) {
     val tone = if (f.video) cloud.video else if (f.sidecar) cloud.subtitle else cloud.unmatched
     val can = f.video || f.folder
+    val parsed = remember(f.name, f.video) { if (f.video) MediaFilenameParser.parse(f.name) else null }
     val open = { if (f.folder) enter() else if (f.video) pick() }
     val icon: @Composable () -> Unit = {
         val size = if (grid) CloudSize.gridIcon else CloudSize.fileIcon
@@ -227,13 +302,41 @@ import com.cloudscrape.app.ui.theme.*
             Sub(listOfNotNull(meta,time).joinToString("  ·  "))
             Text(path,color=cloud.body,style=CloudType.metadata,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
+        if (parsed != null && !grid) {
+            val tags = buildList {
+                if (parsed.season != null && parsed.episode != null) {
+                    add(Triple("S%02dE%02d".format(parsed.season, parsed.episode), cloud.brand.ink, cloud.selected))
+                } else if (parsed.episode != null) {
+                    add(Triple("EP%02d".format(parsed.episode), cloud.brand.ink, cloud.selected))
+                }
+                if (parsed.resolution.isNotEmpty()) {
+                    val resLabel = if (parsed.resolution == "2160p") "4K" else parsed.resolution
+                    add(Triple(resLabel, cloud.success.ink, cloud.success.container))
+                }
+                if (parsed.hdr.isNotEmpty()) {
+                    add(Triple(parsed.hdr, cloud.warning.ink, cloud.warning.container))
+                }
+                if (parsed.videoCodec.isNotEmpty()) {
+                    add(Triple(parsed.videoCodec, cloud.body, cloud.inset))
+                }
+            }
+            if (tags.isNotEmpty()) {
+                FlowRow(
+                    Modifier.padding(top = 3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    tags.forEach { (text, tint, bgTint) -> MicroTag(text, tint, bgTint) }
+                }
+            }
+        }
     }
     val actions: @Composable () -> Unit = {
         val star = s.favorites.any { it.id==f.id }
         if (f.folder && (!grid || s.folderSource)) Symbol(if (star) Icons.Outlined.Star else Icons.Outlined.StarBorder,stringResource(R.string.label_favorite),if (star) amber else muted) { vm.favorite(f) }
         if (can) Symbol(if (select) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
             stringResource(R.string.label_select)+f.name,if (select) blue else muted) { if (!s.busy) pick() }
-        if (!s.folderSource) FileMenu(vm,f,!s.busy)
+        if (s.canManualRename) FileMenu(vm,f,!s.busy,canTrash=s.canTrash)
     }
     val rowShape = when {
         grid || count == 1 -> shape

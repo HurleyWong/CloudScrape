@@ -61,6 +61,7 @@ class LibraryWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         check(a != null && vault.read("active") == a.key && !a.expired) { "请重新关联原账号 · Reconnect original drive" }
         val source = when {
             a.isOpenList -> OpenListDrive(OpenListEngine.shared(app,vault),a,database.documents()) { spec.rules.interval }
+            a.isWebDav -> WebDavDrive(a,database.documents(),{ spec.rules.interval })
             a.isFolder -> DocumentTreeDrive(app.contentResolver,a,database.documents()) { spec.rules.interval }
             else -> AliyunDriveClient(a, vault::save, { spec.rules.interval })
         }

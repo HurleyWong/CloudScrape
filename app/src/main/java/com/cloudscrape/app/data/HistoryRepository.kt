@@ -89,7 +89,7 @@ class HistoryRepository(private val db: LibraryDatabase,val drive: String) {
             SavedBatch(b,rows)
         }
         val nodes=mutableMapOf<String,DocumentNode>()
-        if (drive.startsWith("ol-") || drive.startsWith("tree-")) {
+        if (drive.startsWith("ol-") || drive.startsWith("tree-") || drive.startsWith("dav-")) {
             val visited=mutableSetOf("","root")
             while (ids.isNotEmpty()) {
                 val pending=ids.filter { visited.add(it) }

@@ -24,7 +24,19 @@ object MediaFilenameParser {
             else -> v.orEmpty()
         }
     }
-    private val junk = rx("""(?:全\d+集|全集|合集|完结|双语字幕|国粤双语|简繁|简中|中字|杜比视界|HDR10\+?|\b(?:HDR|DV|10bit|UHD|BD|CHS|CHT)\b)""")
+    private val junk = rx("""(?:全\d+集|全集|合集|完结|双语字幕|国粤双语|简繁|简中|中字|杜比视界|HDR10\+?|\b(?:HDR|DV|DoVi|HLG|10bit|UHD|BD|CHS|CHT)\b)""")
+    private val dvTag = rx("""杜比视界|Dolby[ ._-]?Vision|\b(?:DoVi|DV)\b""")
+    private val hdrTag = rx("""HDR10\+|HDR10|\bHDR\b|\bHLG\b""")
+    private fun hdr(s: String): String {
+        val dv = dvTag.containsMatchIn(s)
+        val hdrMatch = hdrTag.find(s)?.value?.uppercase()
+        return when {
+            dv && hdrMatch != null -> "DV.$hdrMatch"
+            dv -> "DV"
+            hdrMatch != null -> hdrMatch
+            else -> ""
+        }
+    }
     private fun chinese(s: String): Int? {
         s.toIntOrNull()?.let { return it }
         var n = 0
@@ -87,7 +99,8 @@ object MediaFilenameParser {
             sound.find(s)?.value?.uppercase().orEmpty(),
             if (anime) Kind.ANIME else if (tv) Kind.TV else Kind.MOVIE,
             title.isNotBlank() && bilingual == null && !multiple && (!tv || e != null) && (!fromPath || parent.isNotEmpty()) &&
-                (sp == null || sp.num() != null || part != null) && !title.contains(rx("""[\u4e00-\u9fff].*[a-z]{3}""")))
+                (sp == null || sp.num() != null || part != null) && !title.contains(rx("""[\u4e00-\u9fff].*[a-z]{3}""")),
+            hdr(s))
     }
 
     // A longer exact stem always wins. Equal stems are ambiguous and are left untouched.

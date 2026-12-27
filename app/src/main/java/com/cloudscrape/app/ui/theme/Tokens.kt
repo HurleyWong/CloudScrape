@@ -25,6 +25,7 @@ internal object CloudSpace {
 
 internal object CloudShape {
     val poster = RoundedCornerShape(10.dp)
+    val chip = RoundedCornerShape(10.dp)
     val input = RoundedCornerShape(12.dp)
     val fileIcon = RoundedCornerShape(12.dp)
     val card = RoundedCornerShape(16.dp)
@@ -69,9 +70,12 @@ internal object CloudSize {
     val avatar = 48.dp
     val dividerInset = CloudSpace.cardPadding + fileIcon + CloudSpace.iconGap
     val hairline = 0.5.dp
-    val capacityBar = 4.dp
+    val cardBorder = 0.75.dp
+    val capacityBar = 6.dp
     val timelineDot = 8.dp
     val posterWidth = 76.dp
+    val heroPosterWidth = 84.dp
+    val searchPosterWidth = 52.dp
     val widePosterWidth = 88.dp
     const val posterRatio = 2f / 3f
     val posterElevation = 2.dp

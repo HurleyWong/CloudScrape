@@ -1,0 +1,88 @@
+<resources>
+    <string name="webdav_title">WebDAV</string>
+    <string name="webdav_add">Add WebDAV server</string>
+    <string name="webdav_connect">Connect WebDAV</string>
+    <string name="webdav_intro">Connect NAS, Alist, CloudDrive2 or Nextcloud via HTTPS WebDAV.</string>
+    <string name="webdav_name">Display name (optional)</string>
+    <string name="webdav_url">HTTPS Server URL</string>
+    <string name="webdav_user">Username</string>
+    <string name="webdav_pass">Password</string>
+    <string name="webdav_test">Test connection</string>
+    <string name="webdav_testing">Testing…</string>
+    <string name="webdav_ok">Connection successful</string>
+    <string name="webdav_bad_url">Enter a valid HTTPS WebDAV URL.</string>
+    <string name="webdav_auth_failed">Authentication failed (401 / 403). Check username and password.</string>
+    <string name="webdav_network">Network error or timeout. Check address and connectivity.</string>
+    <string name="webdav_unavailable">WebDAV server did not respond as expected.</string>
+    <string name="webdav_connected">WebDAV · Connected</string>
+    <string name="change_webdav">Confirm changes on WebDAV</string>
+
+    <string name="drive_new_folder">New folder</string>
+    <string name="drive_folder_name">Folder name</string>
+    <string name="folder_created">Folder created</string>
+    <string name="drive_videos_only">Videos only</string>
+    <string name="drive_select_videos">Select videos</string>
+    <string name="drive_source_switch">Switch storage source</string>
+    <string name="drive_video_summary">%1$d videos · %2$d folders</string>
+
+    <string name="preview_grouped">Grouped</string>
+    <string name="preview_flat">List</string>
+    <string name="preview_ai_batch">AI fix (%1$d)</string>
+    <string name="ai_batch_done">AI batch identification complete</string>
+    <string name="preview_shift_episodes">Episode offset</string>
+    <string name="preview_shift_title">Batch episode adjustment</string>
+    <string name="preview_shift_hint">Adjust episode numbers for all files of this show in the current preview.</string>
+    <string name="preview_shift_offset">Episode offset (e.g. +12 or -12)</string>
+    <string name="preview_shift_sequential">Renumber sequentially from</string>
+    <string name="preview_shift_mode_offset">Offset (±)</string>
+    <string name="preview_shift_mode_seq">Sequential (1, 2, 3…)</string>
+    <string name="preview_shift_season">Target season (blank = keep)</string>
+    <string name="preview_shift_apply">Apply adjustment</string>
+    <string name="batch_shift_done">Episodes updated</string>
+    <string name="preview_fix_show">Fix show</string>
+    <string name="preview_assets_label">Will generate:</string>
+    <string name="preview_episodes_count">%1$d episodes</string>
+    <string name="preview_matched_ratio">%1$d / %2$d matched</string>
+    <string name="preview_unmatched_group">Needs identification</string>
+    <string name="preview_episode_plot">Episode overview</string>
+    <string name="preview_show_plot">Overview</string>
+    <string name="preview_no_overview">No overview available on TMDB.</string>
+    <string name="preview_tmdb_id">TMDB #%1$d</string>
+    <string name="preview_aired">Aired %1$s</string>
+    <string name="preview_episode_offset_hint">Episode offset for other files in folder (optional)</string>
+
+    <string name="preset_title">Player scraping strategy</string>
+    <string name="preset_subtitle">One-tap templates, folder archiving, NFO &amp; poster wall assets tailored to your player.</string>
+    <string name="preset_infuse_desc">TMDb naming · NFO · Poster · Fanart · Infuse folder.jpg</string>
+    <string name="preset_vidhub_desc">VidHub standard naming · Subtitle sync · NFO &amp; Poster</string>
+    <string name="preset_emby_desc">tmdbid folders · tvshow.nfo · Episode NFO · Poster &amp; Fanart</string>
+    <string name="preset_plex_desc">Clean Plex naming &amp; Season folders · Cloud agent friendly</string>
+    <string name="preset_kodi_desc">Full local NFO · tvshow.nfo · Poster · Fanart · folder.jpg</string>
+
+    <string name="template_insert_vars">Tap to insert variable</string>
+    <string name="template_tree_title">Output structure preview</string>
+    <string name="template_tree_movie">Movie</string>
+    <string name="template_tree_tv">Series</string>
+    <string name="organize_fanart">Upload backdrop (fanart.jpg)</string>
+    <string name="organize_folder_cover">Upload folder cover (folder.jpg · Infuse)</string>
+    <string name="organize_tvshow_nfo">Generate series tvshow.nfo</string>
+    <string name="organize_artwork_hint">Folder-level assets (tvshow.nfo, fanart.jpg, folder.jpg) are generated once per show folder and skipped if already present.</string>
+
+    <string name="ai_presets_title">Quick provider presets</string>
+    <string name="ai_test">Test AI connection</string>
+    <string name="ai_testing">Testing…</string>
+    <string name="ai_ready">AI endpoint responded normally.</string>
+    <string name="ai_invalid">Invalid AI key or unauthorized (401 / 403).</string>
+    <string name="ai_format">Enter a valid HTTPS URL, model name and API key.</string>
+    <string name="ai_network">Connection timed out or failed.</string>
+    <string name="ai_unavailable">AI service returned an error. Check endpoint and model.</string>
+
+    <string name="history_stats_batches">Batches</string>
+    <string name="history_stats_items">Organized</string>
+    <string name="history_filter_all">All</string>
+    <string name="history_filter_done">Done</string>
+    <string name="history_filter_partial">Partial</string>
+    <string name="history_filter_undone">Undone</string>
+
+    <string name="up_changelog">What\'s new in v%1$s</string>
+</resources>

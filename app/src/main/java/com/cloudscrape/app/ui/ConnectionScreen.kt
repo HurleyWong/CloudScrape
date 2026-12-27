@@ -30,9 +30,12 @@ import com.cloudscrape.app.BuildConfig
 import com.cloudscrape.app.R
 import com.cloudscrape.app.data.Account
 import com.cloudscrape.app.data.MobileAuthorization
+import com.cloudscrape.app.data.WebDavCheck
+import com.cloudscrape.app.data.checkWebDav
 import com.cloudscrape.app.ui.theme.*
+import kotlinx.coroutines.launch
 
-data class AccessActions(val ali: () -> Unit, val folder: () -> Unit,val reauthorize: (Account)->Unit, val options: () -> Unit)
+data class AccessActions(val ali: () -> Unit, val folder: () -> Unit, val webdav: () -> Unit, val reauthorize: (Account)->Unit, val options: () -> Unit)
 private enum class AccessNotice { NO_PICKER }
 
 private fun pickerIntent() = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
@@ -43,6 +46,7 @@ private fun pickerIntent() = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
     val context = LocalContext.current
     val pm = context.packageManager
     var notice by rememberSaveable { mutableStateOf<AccessNotice?>(null) }
+    var showWebDav by rememberSaveable { mutableStateOf(false) }
     val tree = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data
         val uri = data?.data
@@ -76,11 +80,88 @@ private fun pickerIntent() = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
     }
     val session by vm.aliBinding.collectAsStateWithLifecycle()
     session?.let { BindAli(vm,it) }
+    if (showWebDav) WebDavDialog(vm) { showWebDav = false }
     if (notice!=null) AlertDialog(onDismissRequest={ notice=null },
         title={ Strong(stringResource(R.string.picker_missing)) },
         text={ Text(stringResource(R.string.picker_missing_help)) },
         confirmButton={ TextButton(onClick={ notice=null }) { Text(stringResource(R.string.label_close)) } })
-    return AccessActions({ add(null) },folder,{ add(it) },{ vm.showAli() })
+    return AccessActions({ add(null) },folder,{ showWebDav = true },{ add(it) },{ vm.showAli() })
+}
+
+@Composable private fun WebDavDialog(vm: LibraryViewModel, close: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var name by rememberSaveable { mutableStateOf("") }
+    var url by rememberSaveable { mutableStateOf("") }
+    var user by rememberSaveable { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+    var testing by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<WebDavCheck?>(null) }
+    Dialog(onDismissRequest = close, properties = DialogProperties(
+        usePlatformDefaultWidth = false,
+        securePolicy = SecureFlagPolicy.SecureOn
+    )) {
+        Surface(
+            Modifier.safeDrawingPadding().imePadding().padding(CloudSpace.lg)
+                .widthIn(max = CloudSize.dialogWidth).fillMaxWidth().heightIn(max = CloudSize.dialogHeight),
+            shape = CloudShape.dialog, color = cloud.dialog
+        ) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(CloudSpace.sheetPadding),
+                verticalArrangement = Arrangement.spacedBy(CloudSpace.md)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Glyph(Icons.Outlined.Dns, blue, 26)
+                    Spacer(Modifier.width(CloudSpace.sm))
+                    Strong(stringResource(R.string.webdav_connect), Modifier.weight(1f))
+                    Symbol(Icons.Outlined.Close, stringResource(R.string.label_close), action = close)
+                }
+                Sub(stringResource(R.string.webdav_intro))
+                Entry(stringResource(R.string.webdav_name), name) { name = it }
+                Entry(stringResource(R.string.webdav_url), url) { url = it.trim(); result = null }
+                Entry(stringResource(R.string.webdav_user), user) { user = it.trim(); result = null }
+                Entry(stringResource(R.string.webdav_pass), pass, secret = true) { pass = it; result = null }
+                SoftButton(
+                    onClick = {
+                        testing = true; result = null
+                        scope.launch {
+                            result = checkWebDav(url, user, pass)
+                            testing = false
+                        }
+                    },
+                    enabled = !testing && url.isNotBlank()
+                ) {
+                    if (testing) CircularProgressIndicator(Modifier.size(CloudSize.iconSmall), strokeWidth = CloudSize.iconStroke)
+                    else Glyph(Icons.Outlined.NetworkCheck, LocalContentColor.current, 18)
+                    Spacer(Modifier.width(CloudSpace.sm))
+                    Text(stringResource(if (testing) R.string.webdav_testing else R.string.webdav_test))
+                }
+                result?.let { status ->
+                    val textRes = when (status) {
+                        WebDavCheck.OK -> R.string.webdav_ok
+                        WebDavCheck.INVALID_URL -> R.string.webdav_bad_url
+                        WebDavCheck.UNAUTHORIZED -> R.string.webdav_auth_failed
+                        WebDavCheck.NETWORK -> R.string.webdav_network
+                        WebDavCheck.UNAVAILABLE -> R.string.webdav_unavailable
+                    }
+                    Text(
+                        stringResource(textRes),
+                        style = CloudType.path,
+                        color = if (status == WebDavCheck.OK) cloud.success.ink else cloud.danger.ink
+                    )
+                }
+                Action(
+                    stringResource(R.string.webdav_connect),
+                    Icons.Outlined.CloudDone,
+                    enabled = !testing && url.startsWith("https://", true)
+                ) {
+                    val p = pass
+                    pass = ""
+                    close()
+                    vm.addWebDav(name, url, user, p)
+                }
+            }
+        }
+    }
 }
 
 @Composable private fun BindAli(vm: LibraryViewModel, state: AliBinding) {
@@ -247,6 +328,11 @@ private fun pickerIntent() = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
             else if (s.loaded) Action(stringResource(R.string.label_manage_accounts),Icons.Outlined.ManageAccounts,!s.busy,settings)
             if (s.loaded && s.accounts.none { !it.isFolder })
                 TextButton(onClick=access.options, enabled=!s.busy) { Text(stringResource(R.string.ol_options)) }
+            SoftButton(enabled=!s.busy,onClick=access.webdav,modifier=Modifier.fillMaxWidth().heightIn(min=CloudSize.minButtonHeight)) {
+                Glyph(Icons.Outlined.Dns,blue,20)
+                Spacer(Modifier.width(CloudSpace.sm))
+                Text(stringResource(R.string.webdav_add),style=CloudType.button)
+            }
             SoftButton(enabled=!s.busy,onClick=access.folder,modifier=Modifier.fillMaxWidth().heightIn(min=CloudSize.minButtonHeight)) {
                 Glyph(Icons.Outlined.FolderOpen,blue,20)
                 Spacer(Modifier.width(CloudSpace.sm))

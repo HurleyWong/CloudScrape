@@ -44,6 +44,9 @@ data class State(
     val chosenFolders get() = if (rules.renameFolders) folders.filter { it.ready && it.file.id in folderChecks } else emptyList()
     val here get() = crumbs.last()
     val folderSource get() = accounts.any { it.key == account && it.isFolder }
+    val webDavSource get() = accounts.any { it.key == account && it.isWebDav }
+    val canManualRename get() = !folderSource
+    val canTrash get() = !folderSource && !webDavSource
     val localFolder get() = accounts.firstOrNull { it.key == account }?.treeUri?.let {
         it.startsWith("content://com.android.externalstorage.documents/") ||
             it.startsWith("content://com.android.providers.downloads.documents/")
@@ -455,7 +458,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun rename(file:CloudFile,name:String)=job {
-        require(provider is CloudDrive)
+        require(!s.folderSource)
         pauseFind()
         val location=sourcePath(file)
         val manualRunner = runner()
@@ -545,12 +548,39 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         if (!s.busy) set { choices.apply(this,invert) }
     }
     fun switch(a: Account) = job { connect(a) }
+    fun createFolder(name: String) = job {
+        val clean = name.trim()
+        require(SafeName.valid(clean)) { "名称为空或包含非法字符 · Invalid folder name" }
+        require(s.files.none { it.name.equals(clean, true) }) { "目录已存在 · Folder already exists" }
+        provider.createFolder(s.here.id, clean)
+        directories.refresh(s.here.id)
+        load(s.crumbs)
+        notifyUser(R.string.folder_created)
+    }
+
+    fun pickVideosOnly() = set {
+        val vids = files.filter { it.video }.map { it.id }.toSet()
+        copy(picked = if (picked == vids && vids.isNotEmpty()) emptySet() else vids)
+    }
+
+    fun addWebDav(name: String, url: String, username: String, password: String) = job {
+        val cleanUrl = url.trim().trimEnd('/')
+        val parsed = cleanUrl.toHttpUrl()
+        require(parsed.isHttps) { "WebDAV 仅支持 HTTPS 地址 · HTTPS URL required" }
+        val label = name.trim().ifBlank { parsed.host }
+        val key = "dav-" + UUID.randomUUID()
+        val account = Account(key, cleanUrl, username.trim(), refresh = password, nickname = label, driveType = "webdav")
+        connect(account)
+    }
+
     fun refreshAccount(a:Account)=job {
         val active=s.account==a.key && s.profile!=null
         try {
-            val source=if (active) provider else if (a.isOpenList)
-                OpenListDrive(engine,a,database.documents()) { s.rules.interval }
-            else AliyunDriveClient(a,{ vault.save(it) },{ s.rules.interval })
+            val source=if (active) provider else when {
+                a.isOpenList -> OpenListDrive(engine,a,database.documents()) { s.rules.interval }
+                a.isWebDav -> WebDavDrive(a,database.documents(),{ s.rules.interval })
+                else -> AliyunDriveClient(a,{ vault.save(it) },{ s.rules.interval })
+            }
             val info=source.profile()
             if (a.isOpenList) source.pages("root").firstOrNull()
             val old=vault.accounts().first { it.key==a.key }
@@ -660,17 +690,18 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun attach(a:Account,code:String,verifier:String) {
         var validated = code.isEmpty()
         var pending = a
-        val next: CloudStorageProvider = if (a.isOpenList) {
-            OpenListDrive(engine,a,database.documents()) { s.rules.interval }
-        } else if (a.isFolder) {
-            DocumentTreeDrive(resolver,a,database.documents()) { s.rules.interval }
-        } else {
-            val client = AliyunDriveClient(a,{ updated ->
-                pending = updated
-                if (validated) vault.save(updated)
-            },{ s.rules.interval })
-            if (code.isNotEmpty()) client.authorize(code,MobileAuthorization.REDIRECT,verifier)
-            client
+        val next: CloudStorageProvider = when {
+            a.isOpenList -> OpenListDrive(engine,a,database.documents()) { s.rules.interval }
+            a.isWebDav -> WebDavDrive(a,database.documents(),{ s.rules.interval })
+            a.isFolder -> DocumentTreeDrive(resolver,a,database.documents()) { s.rules.interval }
+            else -> {
+                val client = AliyunDriveClient(a,{ updated ->
+                    pending = updated
+                    if (validated) vault.save(updated)
+                },{ s.rules.interval })
+                if (code.isNotEmpty()) client.authorize(code,MobileAuthorization.REDIRECT,verifier)
+                client
+            }
         }
         val info = next.profile()
         val fav = dao.favorites(info.drive)
@@ -838,19 +869,89 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun search(q: String, tv: Boolean, byId: Boolean) = if (byId) listOf(catalog.details(q.toInt(),tv)) else catalog.search(q,tv)
     suspend fun groups(show: Show) = catalog.groups(show.id)
     suspend fun ai(p: Plan) = CompatibleResolver(s.keys).resolve(p.src.file.name)
-    fun correct(p: Plan, show: Show, season: Int?, number: Int?, group: Group?, applyAll: Boolean) = job {
+    fun correct(p: Plan, show: Show, season: Int?, number: Int?, group: Group?, applyAll: Boolean, episodeOffset: Int = 0) = job {
         val use = MatchUseCase(catalog)
         val updated = s.plans.map { plan ->
-            val same = applyAll && show.tv && plan.src.parsed.title.equals(p.src.parsed.title,true) &&
-                plan.src.parsed.season == p.src.parsed.season && plan.src.file.parent == p.src.file.parent
+            val same = applyAll && show.tv && (
+                (p.show != null && plan.show?.id == p.show.id && plan.src.file.parent == p.src.file.parent) ||
+                (plan.src.parsed.title.equals(p.src.parsed.title,true) &&
+                    plan.src.parsed.season == p.src.parsed.season && plan.src.file.parent == p.src.file.parent)
+            )
             if (plan.id != p.id && !same) plan else {
-                val src = plan.src.copy(parsed=plan.src.parsed.copy(season=season,episode=if (plan.id == p.id) number else plan.src.parsed.episode))
+                val nextEp = if (plan.id == p.id) number
+                else plan.src.parsed.episode?.let { (it + episodeOffset).coerceAtLeast(1) }
+                val src = plan.src.copy(parsed=plan.src.parsed.copy(season=season,episode=nextEp))
                 use.match(src,s.rules,show,group)
             }
         }
         val unique = use.disambiguate(updated,s.rules)
         val unchanged = unique.zip(s.plans).filter { (next,old) -> next == old && next.ready }.map { it.first.id }.toSet()
-        set { rebuild(unique).copy(checked=checked.intersect(unchanged)-p.id) }
+        val autoChecked = unique.filter { it.id == p.id && it.ready }.map { it.id }.toSet()
+        set { rebuild(unique).copy(checked=checked.intersect(unchanged) + autoChecked) }
+    }
+
+    fun shiftShowEpisodes(show: Show, planIds: Set<String>, season: Int?, offset: Int, sequentialFrom: Int? = null) = job {
+        val use = MatchUseCase(catalog)
+        val comparator = DriveItemComparator(SortOption(SortField.NAME, SortDirection.ASC, false))
+        val orderedIds = s.plans.filter { it.id in planIds }
+            .sortedWith { a, b -> comparator.compare(a.src.file, b.src.file) }
+            .mapIndexed { idx, plan -> plan.id to idx }.toMap()
+        val updated = s.plans.map { plan ->
+            val orderIndex = orderedIds[plan.id] ?: return@map plan
+            val baseSeason = season ?: plan.episode?.season ?: plan.src.parsed.season ?: 1
+            val nextEp = if (sequentialFrom != null) sequentialFrom + orderIndex
+            else ((plan.episode?.number ?: plan.src.parsed.episode ?: (orderIndex + 1)) + offset).coerceAtLeast(1)
+            val src = plan.src.copy(parsed = plan.src.parsed.copy(season = baseSeason, episode = nextEp))
+            attempt { use.match(src, s.rules, show, plan.group) }
+                .getOrElse { plan.copy(match = Match.REVIEW, target = "", note = it.reason()) }
+        }
+        val unique = use.disambiguate(updated, s.rules)
+        val readyNow = unique.filter { it.id in planIds && it.ready && it.match == Match.EXACT }.map { it.id }.toSet()
+        val kept = s.checked.filter { id -> id !in planIds && unique.any { it.id == id && it.ready } }.toSet()
+        set { rebuild(unique).copy(checked = kept + readyNow) }
+        notifyUser(R.string.batch_shift_done)
+    }
+
+    fun batchAiResolve() = job {
+        require(s.keys.ai.isNotBlank()) { "AI API Key · Settings / 设置" }
+        val targets = s.plans.filter { it.match != Match.EXACT }
+        if (targets.isEmpty()) return@job
+        val resolver = CompatibleResolver(s.keys)
+        val use = MatchUseCase(catalog)
+        var done = 0
+        var ok = 0
+        var failed = 0
+        val total = targets.size
+        set { copy(progress = Progress(0, total, 0, 0, 0)) }
+        val resolved = mutableMapOf<String, Plan>()
+        for (plan in targets) {
+            val next = attempt {
+                val guess = resolver.resolve(plan.src.file.name)
+                use.match(plan.src.copy(parsed = guess), s.rules)
+            }.getOrNull()
+            if (next != null && next.ready) {
+                resolved[plan.id] = next
+                ok++
+            } else {
+                if (next != null) resolved[plan.id] = next
+                failed++
+            }
+            done++
+            set { copy(progress = Progress(done, total, ok, 0, failed)) }
+        }
+        val merged = s.plans.map { resolved[it.id] ?: it }
+        val unique = use.disambiguate(merged, s.rules)
+        val newChecked = unique.filter { it.id in resolved && it.ready }.map { it.id }.toSet()
+        set { rebuild(unique).copy(checked = checked + newChecked, progress = null) }
+        notifyUser(R.string.ai_batch_done)
+    }
+
+    fun toggleGroupPlans(ids: Set<String>) {
+        if (s.busy || !s.rules.renameFiles) return
+        val readyIds = s.plans.filter { it.id in ids && it.ready }.map { it.id }.toSet()
+        if (readyIds.isEmpty()) return
+        val allChecked = readyIds.all { it in s.checked }
+        set { copy(checked = if (allChecked) checked - readyIds else checked + readyIds) }
     }
     private fun runner() = BatchRunner(dao,provider,catalog,s.profile!!.drive) { set { copy(progress=it) } }
     fun execute() = job { dispatch(s.applySpec()) }

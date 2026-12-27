@@ -1,8 +1,8 @@
 # 刮刮乐 · CloudScrape
 
-为 Android 和折叠屏设计的影视库整理工具。连接阿里云盘或选择本地目录，用 TMDB 识别电影、剧集与动漫，在动手改名之前核对每个文件的目标名称和路径。
+为 Android 和折叠屏设计的影视库整理工具。连接阿里云盘、HTTPS WebDAV 或选择本地目录，用 TMDB 与可选 AI 识别电影、剧集与动漫，一键套用 Infuse / VidHub / Emby / Plex / Kodi 刮削策略，在动手改名之前核对每个文件的目标名称、海报墙素材和目录路径。
 
-**[下载 v1.7.2 正式版 APK](https://github.com/HurleyWong/CloudScrape/releases/download/v1.7.2/CloudScrape-1.7.2-release.apk)** · [正式发布记录](https://github.com/HurleyWong/CloudScrape/releases) · [从源码构建](#从源码构建)
+**[下载 v1.8.0 正式版 APK](https://github.com/HurleyWong/CloudScrape/releases/download/v1.8.0/CloudScrape-1.8.0-release.apk)** · [正式发布记录](https://github.com/HurleyWong/CloudScrape/releases) · [从源码构建](#从源码构建)
 
 Android 8.0 及以上 · 推荐 ARM64 设备 · Kotlin / Jetpack Compose / Material 3 · 中文 / English
 
@@ -10,13 +10,22 @@ Android 8.0 及以上 · 推荐 ARM64 设备 · Kotlin / Jetpack Compose / Mater
 
 ## 应用内更新
 
-首次使用请手动安装 **1.7.2**。已安装 1.7.1 正式版可直接覆盖，无需卸载。后续打开「设置 → 通用设置 → 检查更新」，应用会查询本仓库的 [GitHub 最新正式版](https://github.com/HurleyWong/CloudScrape/releases/latest)。检查和下载均由用户发起。
+首次使用请手动安装 **1.8.0**。已安装 1.7.1 / 1.7.2 正式版可直接通过「设置 → 通用设置 → 检查更新」在线更新并覆盖安装，无需卸载。应用会查询本仓库的 [GitHub 最新正式版](https://github.com/HurleyWong/CloudScrape/releases/latest) 并展示版本更新日志。检查和下载均由用户发起。
 
 1. 发现新版本后点「后台下载」。下载进度仅在应用内展示，离开页面后仍会继续。可以暂停、切换下载方式并继续。断网或系统中断时会保留已写入的部分，按系统调度重试。多次失败后可手动续传。服务器不支持断点续传时将重新下载。
 2. 默认从 GitHub 直连。网络不佳时可选择「优先使用下载镜像」。第三方服务 gh-proxy.com 会接收下载请求及网络地址，下载出错会尝试 GitHub。若 GitHub API 连接失败或限流，启用镜像后重新检查可尝试通过镜像读取版本清单。镜像可能缓存旧版本或暂时不可用。更新请求不会携带网盘凭证、文件名或 TMDB 密钥。
 3. 下载完成后自动核对文件大小、SHA-256、包名、版本和与当前应用一致的签名。点「安装更新」后由 Android 确认。首次使用可能需要允许此来源安装应用。更新成功后，下次启动将自动清理旧安装包。
 
-## 1.7.2 使用说明
+## 1.8.0 新特性（参照 Filmix 体验升级）
+
+- **多源连接与快捷切换**　新增原生 **HTTPS WebDAV** 支持（可直连 NAS、Alist、CloudDrive2、Nextcloud 等）及连接测试；顶部来源胶囊支持一键弹出存储源切换面板，在阿里云盘、WebDAV 与本机目录间秒级切换。
+- **播放器专属刮削策略**　内置 **Infuse、VidHub、Emby / Jellyfin、Plex、Kodi** 一键刮削策略，自动联动命名模板、标准目录、字幕同步及海报墙素材。
+- **全套元数据与海报墙生成**　NFO 完整写入原名、TMDB 评分、首播日期、类型标签、简介与 `tmdbid`；支持生成剧集总览 `tvshow.nfo`、高清背景图 `fanart.jpg` 以及专为 Infuse 优化的文件夹封面 `folder.jpg`（每作品目录仅生成一次，已存在自动跳过）。
+- **分组海报墙预览与批量纠偏**　预览页默认按作品聚合展示背景横幅、高清海报、TMDB 评分、类型标签与分集列表，支持点击海报查看影视详情；新增 **批量集数偏移 / 按序重排** 与 **AI 批量纠偏未匹配项**，手动搜索结果附带海报与简介。
+- **可视化模板与目录树预览**　支持 `{hdr}`（杜比视界 / HDR10+）与 `{tmdbId}` 变量、点按变量快捷插入以及整理后目录树实时预览；AI 配置新增 OpenAI / DeepSeek / SiliconFlow / Gemini 一键预设与连接测试。
+- **网盘浏览器增强与样式升级**　支持网盘内直接新建文件夹、仅看视频筛选、快速全选视频以及视频行内画质/杜比视界/季集微标；全面升级日间与 OLED 深色视觉层级、底部导航激活态及历史统计总览。
+
+## 1.7.2 授权与后台说明
 
 - **首次授权**　请先安装并登录阿里云盘。点「添加阿里云盘」会尝试在阿里云盘客户端直接打开 OpenList 的授权页，默认挂载资源库。若要使用备份盘，先点「选择空间或其他授权方式」。请核对授权对象与读写范围后再确认。
 - **回到网盘**　确认后应用会自动检查授权结果，验证并读取根目录。客户端若保留前台，请按一次返回。若只打开了阿里云盘首页，可返回后点「重新打开授权页」。不支持直达的客户端仍可通过其他方式填写已有 OpenList 授权。无需在刮刮乐中扫描或保存二维码。

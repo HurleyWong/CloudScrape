@@ -6,17 +6,24 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.cloudscrape.app.R
 import com.cloudscrape.app.data.*
@@ -50,22 +57,43 @@ private fun diff(old: String, target: String): AnnotatedString {
     Text(rendered, style = CloudType.targetName, color = cloud.targetName)
 }
 
-@Composable fun Poster(p: Plan) {
+@Composable fun Poster(p: Plan, widthOverride: Dp? = null, onClick: (() -> Unit)? = null) {
     val image = p.show?.poster.orEmpty()
-    val width = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
-    val wide = with(androidx.compose.ui.platform.LocalDensity.current) { width.toDp() >= CloudSize.wideLayout }
-    Box(Modifier.width(if (wide) CloudSize.widePosterWidth else CloudSize.posterWidth)
-        .aspectRatio(CloudSize.posterRatio).shadow(CloudSize.posterElevation,CloudShape.poster)
-        .clip(CloudShape.poster).background(cloud.selected)) {
-        Column(Modifier.align(Alignment.Center).padding(CloudSpace.sm),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(CloudSpace.sm)) {
-            Glyph(Icons.Outlined.Theaters, blue, 26)
-            Text(p.show?.title ?: p.src.parsed.title, style=CloudType.badge, color=cloud.brand.ink,
-                maxLines=3, overflow=TextOverflow.Ellipsis, textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+    PosterBox(image, p.show?.title ?: p.src.parsed.title, widthOverride, onClick)
+}
+
+@Composable private fun PosterBox(image: String, title: String, widthOverride: Dp? = null, onClick: (() -> Unit)? = null) {
+    val windowWidth = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
+    val wide = with(androidx.compose.ui.platform.LocalDensity.current) { windowWidth.toDp() >= CloudSize.wideLayout }
+    val w = widthOverride ?: if (wide) CloudSize.widePosterWidth else CloudSize.posterWidth
+    Box(
+        Modifier.width(w)
+            .aspectRatio(CloudSize.posterRatio)
+            .shadow(CloudSize.posterElevation, CloudShape.poster)
+            .clip(CloudShape.poster)
+            .background(cloud.selected)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    ) {
+        Column(
+            Modifier.align(Alignment.Center).padding(CloudSpace.xs),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(CloudSpace.xs)
+        ) {
+            Glyph(Icons.Outlined.Theaters, blue, if (w < 60.dp) 18 else 24)
+            Text(
+                title, style = CloudType.badge, color = cloud.brand.ink,
+                maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
+            )
         }
-        if (image.isNotEmpty()) AsyncImage("https://image.tmdb.org/t/p/w342$image",p.show?.title,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+        if (image.isNotEmpty()) {
+            AsyncImage(
+                "https://image.tmdb.org/t/p/w342$image", title,
+                Modifier.fillMaxSize(), contentScale = ContentScale.Crop
+            )
+        }
     }
 }
+
 @Composable fun matchName(match: Match) = when (match) {
     Match.EXACT -> stringResource(R.string.label_matched)
     Match.REVIEW -> stringResource(R.string.label_review)
@@ -76,34 +104,65 @@ private fun diff(old: String, target: String): AnnotatedString {
     Kind.TV -> stringResource(R.string.label_tv)
     Kind.ANIME -> stringResource(R.string.label_anime)
 }
-@Composable fun PlanCard(p: Plan,s: State,pick:()->Unit,correct:()->Unit) {
+
+@Composable private fun AssetTags(show: Show?, r: Rules, sidecars: Int) {
+    if (show == null) return
+    val tags = buildList {
+        if (r.nfo) add("NFO")
+        if (r.tvshowNfo && show.tv) add("tvshow.nfo")
+        if (r.poster && show.poster.isNotBlank()) add("Poster")
+        if (r.fanart && show.backdrop.isNotBlank()) add("Fanart")
+        if (r.folderCover && show.poster.isNotBlank()) add("folder.jpg")
+        if (r.sync && sidecars > 0) add("SUB ×$sidecars")
+    }
+    if (tags.isEmpty()) return
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        tags.forEach { tag ->
+            MicroTag(tag, cloud.body, cloud.inset)
+        }
+    }
+}
+
+@Composable fun PlanCard(
+    p: Plan, s: State, pick: () -> Unit, correct: () -> Unit, inspect: (() -> Unit)? = null
+) {
     var expanded by rememberSaveable(p.id) { mutableStateOf(false) }
     val selected = s.rules.renameFiles && p.id in s.checked
     val color = when(p.match) { Match.EXACT -> mint; Match.REVIEW -> amber; Match.MISSING -> danger }
-    Box(Modifier.fillMaxWidth().clip(shape).background(surface)
-        .clickable(enabled=!s.busy) { if (s.rules.renameFiles && p.ready) pick() else correct() }.animateContentSize()) {
+    Box(
+        Modifier.fillMaxWidth().clip(shape).background(surface)
+            .border(CloudSize.cardBorder, if (selected) blue.copy(alpha = 0.35f) else cloud.cardBorder, shape)
+            .clickable(enabled=!s.busy) { if (s.rules.renameFiles && p.ready) pick() else correct() }
+            .animateContentSize()
+    ) {
         Column(Modifier.padding(CloudSpace.cardPadding)) {
             Row(horizontalArrangement=Arrangement.spacedBy(CloudSpace.md)) {
-                Poster(p)
+                Poster(p, onClick = if (p.show != null && inspect != null) inspect else null)
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(CloudSpace.xs)) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         FlowRow(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(CloudSpace.xs),
                             verticalArrangement=Arrangement.spacedBy(CloudSpace.xs)) {
                             Pill(matchName(p.match),color)
                             Pill(kindName(p.kind))
+                            p.show?.let { if (it.rating > 0) RatingBadge(it.rating) }
                         }
                         Symbol(Icons.Outlined.Edit,stringResource(R.string.select_edit),blue) { if (!s.busy) correct() }
                         Checkbox(selected,{ pick() },enabled=p.ready && s.rules.renameFiles && !s.busy)
                     }
                     Text(p.src.file.name.replace(".", ".\u200B"),style=CloudType.originalName,color=cloud.originalName)
-                    if (s.rules.renameFiles && p.folders.isNotEmpty() && s.chosenFolders.none { p.id in it.sources }) Sub(p.folders.joinToString("/")+"/")
+                    if (s.rules.renameFiles && p.folders.isNotEmpty() && s.chosenFolders.none { p.id in it.sources }) Sub("📁 " + p.folders.joinToString("/")+"/")
                     if (p.ready) TargetName(diff(p.src.file.name,"→ "+p.target))
                     else Text(p.note.ifBlank { stringResource(R.string.label_tap_to_match) },color=cloud.warning.ink,style=CloudType.path)
-                    FlowRow(horizontalArrangement=Arrangement.spacedBy(CloudSpace.md)) {
+                    FlowRow(horizontalArrangement=Arrangement.spacedBy(CloudSpace.sm), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         (p.show?.year ?: p.src.parsed.year)?.let { Sub(it.toString()) }
-                        if (p.src.parsed.resolution.isNotEmpty()) Sub(p.src.parsed.resolution)
+                        if (p.src.parsed.resolution.isNotEmpty()) MicroTag(if (p.src.parsed.resolution == "2160p") "4K" else p.src.parsed.resolution, cloud.success.ink, cloud.success.container)
+                        if (p.src.parsed.hdr.isNotEmpty()) MicroTag(p.src.parsed.hdr, cloud.warning.ink, cloud.warning.container)
                         p.group?.let { Sub(it.name) }
                     }
+                    if (s.rules.renameFiles && p.ready) AssetTags(p.show, s.rules, p.src.links.size)
                 }
             }
             if (s.rules.renameFiles && s.rules.sync && p.src.links.isNotEmpty()) {
@@ -121,6 +180,172 @@ private fun diff(old: String, target: String): AnnotatedString {
         }
     }
 }
+
+private data class ShowGroup(val key: String, val show: Show, val plans: List<Plan>)
+
+@Composable
+private fun ShowGroupCard(
+    group: ShowGroup, s: State, vm: LibraryViewModel,
+    onEditPlan: (Plan, Boolean) -> Unit,
+    onShiftShow: (ShowGroup) -> Unit,
+    onInspect: (Plan) -> Unit
+) {
+    val show = group.show
+    val readyPlans = remember(group.plans) { group.plans.filter { it.ready } }
+    val groupIds = remember(group.plans) { group.plans.map { it.id }.toSet() }
+    val selectedCount = remember(readyPlans, s.checked, s.rules.renameFiles) {
+        if (!s.rules.renameFiles) 0 else readyPlans.count { it.id in s.checked }
+    }
+    val allSelected = readyPlans.isNotEmpty() && selectedCount == readyPlans.size
+    val matchedCount = remember(group.plans) { group.plans.count { it.match == Match.EXACT } }
+    var expanded by rememberSaveable(group.key) { mutableStateOf(group.plans.size <= 6) }
+    val kind = when {
+        show.anime -> Kind.ANIME
+        show.tv -> Kind.TV
+        else -> Kind.MOVIE
+    }
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(surface)
+            .border(CloudSize.cardBorder, if (selectedCount > 0) blue.copy(alpha = 0.35f) else cloud.cardBorder, shape)
+            .animateContentSize()
+    ) {
+        // Filmix-style cinema hero header with subtle backdrop scrim
+        Box(Modifier.fillMaxWidth()) {
+            if (show.backdrop.isNotBlank()) {
+                AsyncImage(
+                    "https://image.tmdb.org/t/p/w780${show.backdrop}", null,
+                    Modifier.matchParentSize(), contentScale = ContentScale.Crop, alpha = 0.22f
+                )
+                Box(
+                    Modifier.matchParentSize().background(
+                        Brush.verticalGradient(listOf(Color.Transparent, surface.copy(alpha = 0.85f), surface))
+                    )
+                )
+            }
+            Column(Modifier.padding(CloudSpace.cardPadding), verticalArrangement = Arrangement.spacedBy(CloudSpace.sm)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(CloudSpace.md), verticalAlignment = Alignment.Top) {
+                    PosterBox(show.poster, show.title, CloudSize.heroPosterWidth) {
+                        onInspect(group.plans.first())
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(CloudSpace.xs)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(show.title, style = CloudType.sectionTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (show.original.isNotBlank() && !show.original.equals(show.title, true)) {
+                                    Sub(show.original)
+                                }
+                            }
+                            if (s.rules.renameFiles && readyPlans.isNotEmpty()) {
+                                Checkbox(
+                                    checked = allSelected,
+                                    onCheckedChange = { vm.toggleGroupPlans(groupIds) },
+                                    enabled = !s.busy
+                                )
+                            }
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(CloudSpace.xs),
+                            verticalArrangement = Arrangement.spacedBy(CloudSpace.xs)
+                        ) {
+                            Pill(kindName(kind))
+                            show.year?.let { MicroTag(it.toString(), cloud.body, cloud.inset) }
+                            RatingBadge(show.rating)
+                            show.genres.take(2).forEach { g -> MicroTag(g, cloud.body, cloud.inset) }
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(CloudSpace.sm),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Pill(
+                                stringResource(R.string.preview_matched_ratio, matchedCount, group.plans.size),
+                                if (matchedCount == group.plans.size) mint else amber
+                            )
+                            if (show.tv) {
+                                MicroTag(stringResource(R.string.preview_episodes_count, group.plans.size), cloud.brand.ink, cloud.selected)
+                            }
+                        }
+                        AssetTags(show, s.rules, group.plans.sumOf { it.src.links.size })
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(CloudSpace.xs),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SoftButton(onClick = { onEditPlan(group.plans.first(), show.tv) }, enabled = !s.busy) {
+                        Glyph(Icons.Outlined.Edit, blue, 16)
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.preview_fix_show), style = CloudType.metadata)
+                    }
+                    if (show.tv) {
+                        SoftButton(onClick = { onShiftShow(group) }, enabled = !s.busy) {
+                            Glyph(Icons.Outlined.SwapVert, blue, 16)
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.preview_shift_episodes), style = CloudType.metadata)
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { expanded = !expanded }) {
+                        Text(
+                            if (expanded) stringResource(R.string.label_close_2) else stringResource(R.string.history_details),
+                            style = CloudType.metadata
+                        )
+                        Glyph(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, blue, 18)
+                    }
+                }
+            }
+        }
+        if (expanded) {
+            Hairline()
+            Column(Modifier.padding(horizontal = CloudSpace.md, vertical = CloudSpace.sm), verticalArrangement = Arrangement.spacedBy(CloudSpace.sm)) {
+                group.plans.forEachIndexed { idx, p ->
+                    if (idx > 0) Hairline()
+                    val checked = s.rules.renameFiles && p.id in s.checked
+                    val statusColor = when (p.match) { Match.EXACT -> mint; Match.REVIEW -> amber; Match.MISSING -> danger }
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clip(CloudShape.input)
+                            .clickable(enabled = !s.busy) {
+                                if (s.rules.renameFiles && p.ready) vm.checkPlan(p.id) else onEditPlan(p, false)
+                            }
+                            .padding(vertical = CloudSpace.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(CloudSpace.sm)
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(CloudSpace.xs), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                p.episode?.let { ep ->
+                                    MicroTag("S%02dE%02d".format(ep.season, ep.number), cloud.brand.ink, cloud.selected)
+                                }
+                                Pill(matchName(p.match), statusColor)
+                                if (p.src.parsed.resolution.isNotEmpty()) {
+                                    MicroTag(if (p.src.parsed.resolution == "2160p") "4K" else p.src.parsed.resolution, cloud.success.ink, cloud.success.container)
+                                }
+                                if (p.src.parsed.hdr.isNotEmpty()) {
+                                    MicroTag(p.src.parsed.hdr, cloud.warning.ink, cloud.warning.container)
+                                }
+                                if (s.rules.sync && p.src.links.isNotEmpty()) {
+                                    MicroTag("SUB ×${p.src.links.size}", cloud.body, cloud.inset)
+                                }
+                            }
+                            Text(p.src.file.name.replace(".", ".\u200B"), style = CloudType.metadata, color = cloud.originalName)
+                            if (s.rules.renameFiles && p.folders.isNotEmpty() && s.chosenFolders.none { p.id in it.sources }) {
+                                Sub("📁 " + p.folders.joinToString("/") + "/")
+                            }
+                            if (p.ready) TargetName(diff(p.src.file.name, "→ " + p.target))
+                            else Text(p.note.ifBlank { stringResource(R.string.label_tap_to_match) }, color = cloud.warning.ink, style = CloudType.metadata)
+                        }
+                        Symbol(Icons.Outlined.Edit, stringResource(R.string.select_edit), blue) {
+                            if (!s.busy) onEditPlan(p, false)
+                        }
+                        Checkbox(checked, { vm.checkPlan(p.id) }, enabled = p.ready && s.rules.renameFiles && !s.busy)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable private fun FolderCard(item:FolderPlan,s:State,vm:LibraryViewModel) {
     var editing by rememberSaveable(item.file.id) { mutableStateOf(false) }
     Block(Modifier.clip(shape).clickable(enabled=!s.busy) {
@@ -146,12 +371,33 @@ private fun diff(old: String, target: String): AnnotatedString {
 
 @Composable fun PreviewScreen(vm: LibraryViewModel,s: State,wide: Boolean,drive: ()->Unit) {
     var filter by rememberSaveable { mutableIntStateOf(0) }
-    var edit by remember { mutableStateOf<Plan?>(null) }
+    var grouped by rememberSaveable { mutableStateOf(true) }
+    var edit by remember { mutableStateOf<Pair<Plan, Boolean>?>(null) }
+    var shiftTarget by remember { mutableStateOf<ShowGroup?>(null) }
+    var inspectTarget by remember { mutableStateOf<Plan?>(null) }
     var confirm by remember { mutableStateOf(false) }
+
+    val counts = remember(s.plans) {
+        listOf(
+            s.plans.size,
+            s.plans.count { it.kind == Kind.MOVIE },
+            s.plans.count { it.kind == Kind.TV },
+            s.plans.count { it.kind == Kind.ANIME },
+            s.plans.count { it.match == Match.REVIEW },
+            s.plans.count { it.match == Match.MISSING }
+        )
+    }
+    val uncertainCount = counts[4] + counts[5]
     val list = remember(s.plans,filter) { s.plans.filter { when (filter) {
         1 -> it.kind==Kind.MOVIE; 2 -> it.kind==Kind.TV; 3 -> it.kind==Kind.ANIME
         4 -> it.match==Match.REVIEW; 5 -> it.match==Match.MISSING; else -> true
     } } }
+    val showGroups = remember(list) {
+        list.filter { it.show != null }
+            .groupBy { "${it.show!!.tv}:${it.show.id}" }
+            .map { (key, items) -> ShowGroup(key, items.first().show!!, items) }
+    }
+    val unmatchedPlans = remember(list) { list.filter { it.show == null } }
     val visibleFolders=remember(s.folders,list) {
         val ids=list.map { it.id }.toSet()
         s.folders.filter { item -> item.sources.any { it in ids } }
@@ -160,7 +406,11 @@ private fun diff(old: String, target: String): AnnotatedString {
     val choices=remember(list,visibleFolders,s.rules) { s.choices(list,visibleFolders) }
     val picked=choices.selected(s)
     val controls: @Composable () -> Unit = {
-        Column(Modifier.fillMaxWidth().background(surface,shape).padding(horizontal=CloudSpace.cardPadding)) {
+        Column(
+            Modifier.fillMaxWidth().clip(shape).background(surface)
+                .border(CloudSize.cardBorder, cloud.cardBorder, shape)
+                .padding(horizontal=CloudSpace.cardPadding)
+        ) {
             Toggle(stringResource(R.string.rename_files),s.rules.renameFiles,!s.busy) {
                 vm.operations(!s.rules.renameFiles,s.rules.renameFolders)
             }
@@ -178,22 +428,50 @@ private fun diff(old: String, target: String): AnnotatedString {
                 Action(stringResource(R.string.label_browse_files),Icons.Outlined.FolderOpen,onClick=drive)
             }
         } else {
-            Row(Modifier.fillMaxWidth().clip(shape).background(surface).horizontalScroll(rememberScrollState())
-                .padding(horizontal=CloudSpace.xs),horizontalArrangement=Arrangement.SpaceEvenly) {
-                listOf(stringResource(R.string.label_all_2),kindName(Kind.MOVIE),kindName(Kind.TV),kindName(Kind.ANIME),
-                    matchName(Match.REVIEW),matchName(Match.MISSING)).forEachIndexed { i,title ->
-                    PreviewFilter(title, filter==i) { filter=i }
+            Row(
+                Modifier.fillMaxWidth().clip(shape).background(surface)
+                    .border(CloudSize.cardBorder, cloud.cardBorder, shape)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal=CloudSpace.xs),
+                horizontalArrangement=Arrangement.SpaceEvenly
+            ) {
+                val baseLabels = listOf(
+                    stringResource(R.string.label_all_2), kindName(Kind.MOVIE), kindName(Kind.TV),
+                    kindName(Kind.ANIME), matchName(Match.REVIEW), matchName(Match.MISSING)
+                )
+                baseLabels.forEachIndexed { i, title ->
+                    val label = if (counts[i] > 0) "$title ${counts[i]}" else title
+                    PreviewFilter(label, filter==i) { filter=i }
                 }
             }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                verticalAlignment=Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                verticalAlignment=Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(CloudSpace.xs)
+            ) {
                 Text(stringResource(R.string.select_total,picked,choices.count),style=CloudType.count,color=cloud.brand.ink)
-                Spacer(Modifier.width(CloudSpace.sm))
                 TextButton(enabled=choices.count>0 && !s.busy,onClick={ vm.choose(choices,false) }) {
                     Text(stringResource(if (choices.count>0 && picked==choices.count) R.string.select_none else R.string.select_toggle))
                 }
                 TextButton(enabled=choices.count>0 && !s.busy,onClick={ vm.choose(choices,true) }) {
                     Text(stringResource(R.string.select_invert))
+                }
+                Choice(
+                    selected = grouped,
+                    onClick = { grouped = !grouped },
+                    label = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Glyph(if (grouped) Icons.Outlined.ViewAgenda else Icons.AutoMirrored.Outlined.ViewList, if (grouped) blue else cloud.body, 16)
+                            Text(stringResource(if (grouped) R.string.preview_grouped else R.string.preview_flat), style = CloudType.metadata)
+                        }
+                    }
+                )
+                if (s.keys.ai.isNotBlank() && uncertainCount > 0) {
+                    SoftButton(onClick = vm::batchAiResolve, enabled = !s.busy) {
+                        Glyph(Icons.Outlined.AutoAwesome, blue, 16)
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.preview_ai_batch, uncertainCount), style = CloudType.metadata)
+                    }
                 }
                 if (filter!=0) Sub(stringResource(R.string.select_filtered))
             }
@@ -226,7 +504,28 @@ private fun diff(old: String, target: String): AnnotatedString {
                         Strong(stringResource(R.string.file_plans)+"  ·  "+list.size)
                     }
                 }
-                items(list,key={ it.id }) { p -> PlanCard(p,s,{ vm.checkPlan(p.id) }) { edit=p } }
+                if (grouped) {
+                    items(showGroups, key = { "group-" + it.key }) { g ->
+                        ShowGroupCard(
+                            group = g, s = s, vm = vm,
+                            onEditPlan = { plan, applyAll -> edit = plan to applyAll },
+                            onShiftShow = { shiftTarget = it },
+                            onInspect = { inspectTarget = it }
+                        )
+                    }
+                    if (unmatchedPlans.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Strong(stringResource(R.string.preview_unmatched_group) + "  ·  " + unmatchedPlans.size)
+                        }
+                        items(unmatchedPlans, key = { it.id }) { p ->
+                            PlanCard(p, s, { vm.checkPlan(p.id) }, { edit = p to false })
+                        }
+                    }
+                } else {
+                    items(list,key={ it.id }) { p ->
+                        PlanCard(p,s,{ vm.checkPlan(p.id) },{ edit=p to false }, inspect = { inspectTarget = p })
+                    }
+                }
             }
             ActionTray {
                 Sub(if (s.busy) stringResource(R.string.label_matching) else stringResource(R.string.select_preview))
@@ -236,7 +535,15 @@ private fun diff(old: String, target: String): AnnotatedString {
     }
     if (confirm) {
         val count = if (s.rules.sync) s.chosenFiles.sumOf { it.src.links.size } else 0
+        val generatedLabels = buildList {
+            if (s.rules.nfo) add("NFO")
+            if (s.rules.tvshowNfo) add("tvshow.nfo")
+            if (s.rules.poster) add("Poster")
+            if (s.rules.fanart) add("fanart.jpg")
+            if (s.rules.folderCover) add("folder.jpg")
+        }
         Confirm(stringResource(when {
+            s.webDavSource -> R.string.change_webdav
             s.localFolder -> R.string.change_local
             s.folderSource -> R.string.change_folder
             else -> R.string.label_change_files_in_alipan
@@ -246,24 +553,163 @@ private fun diff(old: String, target: String): AnnotatedString {
                 (if (s.rules.archive && s.chosenFolders.isNotEmpty() && s.chosenFiles.isNotEmpty()) stringResource(R.string.stay_notice)+"\n" else "")+
                 stringResource(R.string.label_sidecars)+" $count\n"+stringResource(R.string.label_archive_root)+"  "+
                 (if (s.rules.archive && s.chosenFiles.isNotEmpty()) s.origin.last().name else stringResource(R.string.label_keep_location))+
-                "\n"+conflictLabel(s.rules.conflict)+if (s.chosenFiles.isNotEmpty() && (s.rules.nfo || s.rules.poster)) "\n"+stringResource(R.string.label_new_assets_are_retained_on_undo) else "",
+                "\n"+conflictLabel(s.rules.conflict)+
+                (if (s.chosenFiles.isNotEmpty() && generatedLabels.isNotEmpty())
+                    "\n" + stringResource(R.string.preview_assets_label) + " " + generatedLabels.joinToString(" · ") +
+                        "\n" + stringResource(R.string.label_new_assets_are_retained_on_undo) else ""),
             { confirm=false },vm::execute)
     }
-    edit?.let { p -> Correction(vm,p,s) { edit=null } }
+    edit?.let { (p, applyAllDefault) -> Correction(vm, p, s, applyAllDefault) { edit = null } }
+    shiftTarget?.let { group -> EpisodeShiftSheet(vm, group) { shiftTarget = null } }
+    inspectTarget?.let { plan -> ShowDetailSheet(plan) { inspectTarget = null } }
 }
 
-@Composable private fun Correction(vm: LibraryViewModel,p: Plan,s: State,close:()->Unit) {
+@Composable
+private fun ShowDetailSheet(plan: Plan, close: () -> Unit) {
+    val show = plan.show ?: return
+    ModalBottomSheet(
+        onDismissRequest = close,
+        shape = CloudShape.sheet,
+        containerColor = cloud.dialog,
+        tonalElevation = CloudSize.surfaceElevation,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(bottom = CloudSpace.xxl),
+            verticalArrangement = Arrangement.spacedBy(CloudSpace.md)
+        ) {
+            if (show.backdrop.isNotBlank()) {
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+                    AsyncImage(
+                        "https://image.tmdb.org/t/p/w780${show.backdrop}", show.title,
+                        Modifier.fillMaxSize(), contentScale = ContentScale.Crop
+                    )
+                    Box(
+                        Modifier.matchParentSize().background(
+                            Brush.verticalGradient(listOf(Color.Transparent, cloud.dialog.copy(alpha = 0.6f), cloud.dialog))
+                        )
+                    )
+                }
+            }
+            Column(
+                Modifier.padding(horizontal = CloudSpace.sheetPadding),
+                verticalArrangement = Arrangement.spacedBy(CloudSpace.md)
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(CloudSpace.md), verticalAlignment = Alignment.Top) {
+                    PosterBox(show.poster, show.title, CloudSize.heroPosterWidth)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(CloudSpace.xs)) {
+                        Strong(show.title)
+                        if (show.original.isNotBlank() && !show.original.equals(show.title, true)) {
+                            Sub(show.original)
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(CloudSpace.xs), verticalArrangement = Arrangement.spacedBy(CloudSpace.xs)) {
+                            RatingBadge(show.rating)
+                            show.year?.let { MicroTag(it.toString(), cloud.body, cloud.inset) }
+                            MicroTag(stringResource(R.string.preview_tmdb_id, show.id), cloud.brand.ink, cloud.selected)
+                        }
+                        if (show.genres.isNotEmpty()) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                show.genres.forEach { g -> MicroTag(g, cloud.body, cloud.inset) }
+                            }
+                        }
+                        if (show.releaseDate.isNotBlank()) {
+                            Sub(stringResource(R.string.preview_aired, show.releaseDate))
+                        }
+                    }
+                }
+                if (show.tagline.isNotBlank()) {
+                    Text(show.tagline, style = CloudType.body.copy(fontStyle = FontStyle.Italic), color = cloud.brand.ink)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(CloudSpace.xs)) {
+                    Strong(stringResource(R.string.preview_show_plot))
+                    Text(
+                        show.overview.ifBlank { stringResource(R.string.preview_no_overview) },
+                        style = CloudType.body, color = cloud.body
+                    )
+                }
+                plan.episode?.let { ep ->
+                    Hairline()
+                    Column(verticalArrangement = Arrangement.spacedBy(CloudSpace.xs)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(CloudSpace.sm)) {
+                            MicroTag("S%02dE%02d".format(ep.season, ep.number), cloud.brand.ink, cloud.selected)
+                            Text(ep.title.ifBlank { stringResource(R.string.preview_episode_plot) }, style = CloudType.listTitle)
+                        }
+                        if (ep.airDate.isNotBlank()) Sub(stringResource(R.string.preview_aired, ep.airDate))
+                        if (ep.overview.isNotBlank()) Text(ep.overview, style = CloudType.body, color = cloud.body)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodeShiftSheet(vm: LibraryViewModel, group: ShowGroup, close: () -> Unit) {
+    var sequential by rememberSaveable { mutableStateOf(false) }
+    var offsetInput by rememberSaveable { mutableStateOf("0") }
+    var startInput by rememberSaveable { mutableStateOf("1") }
+    var seasonInput by rememberSaveable { mutableStateOf("") }
+    val validOffset = offsetInput.trim().toIntOrNull() != null
+    val validStart = (startInput.trim().toIntOrNull() ?: 0) in 1..9999
+    val validSeason = seasonInput.isBlank() || (seasonInput.trim().toIntOrNull() ?: -1) in 0..999
+    ModalBottomSheet(
+        onDismissRequest = close,
+        shape = CloudShape.sheet,
+        containerColor = cloud.dialog,
+        tonalElevation = CloudSize.surfaceElevation,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        Column(
+            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
+                .padding(horizontal = CloudSpace.sheetPadding, vertical = CloudSpace.sm),
+            verticalArrangement = Arrangement.spacedBy(CloudSpace.md)
+        ) {
+            Strong(stringResource(R.string.preview_shift_title))
+            Sub("${group.show.title}  ·  ${stringResource(R.string.preview_episodes_count, group.plans.size)}")
+            Sub(stringResource(R.string.preview_shift_hint))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(CloudSpace.sm)) {
+                Choice(!sequential, { sequential = false }, { Text(stringResource(R.string.preview_shift_mode_offset)) })
+                Choice(sequential, { sequential = true }, { Text(stringResource(R.string.preview_shift_mode_seq)) })
+            }
+            if (!sequential) {
+                Entry(stringResource(R.string.preview_shift_offset), offsetInput) { offsetInput = it }
+            } else {
+                Entry(stringResource(R.string.preview_shift_sequential), startInput, number = true) { startInput = it }
+            }
+            Entry(stringResource(R.string.preview_shift_season), seasonInput, number = true) { seasonInput = it }
+            Action(
+                stringResource(R.string.preview_shift_apply),
+                Icons.Outlined.Done,
+                enabled = validSeason && (if (sequential) validStart else validOffset)
+            ) {
+                val ids = group.plans.map { it.id }.toSet()
+                val targetSeason = seasonInput.trim().toIntOrNull()
+                if (sequential) {
+                    vm.shiftShowEpisodes(group.show, ids, targetSeason, 0, sequentialFrom = startInput.trim().toInt())
+                } else {
+                    vm.shiftShowEpisodes(group.show, ids, targetSeason, offsetInput.trim().toInt())
+                }
+                close()
+            }
+            Spacer(Modifier.height(CloudSpace.xl))
+        }
+    }
+}
+
+@Composable private fun Correction(vm: LibraryViewModel,p: Plan,s: State,applyAllDefault: Boolean,close:()->Unit) {
     val scope = rememberCoroutineScope()
     var tv by remember { mutableStateOf(p.show?.tv ?: (p.src.parsed.episode != null)) }
     var q by remember { mutableStateOf(p.src.parsed.title) }
     var byId by remember { mutableStateOf(false) }
-    var season by remember { mutableStateOf((p.src.parsed.season ?: 1).toString()) }
-    var number by remember { mutableStateOf(p.src.parsed.episode?.toString().orEmpty()) }
+    var season by remember { mutableStateOf((p.episode?.season ?: p.src.parsed.season ?: 1).toString()) }
+    var number by remember { mutableStateOf((p.episode?.number ?: p.src.parsed.episode)?.toString().orEmpty()) }
+    var offset by remember { mutableStateOf("0") }
     var results by remember { mutableStateOf(listOf<Show>()) }
     var chosen by remember { mutableStateOf(p.show) }
     var groups by remember { mutableStateOf(listOf<Group>()) }
     var group by remember { mutableStateOf(p.group) }
-    var all by remember { mutableStateOf(false) }
+    var all by remember { mutableStateOf(applyAllDefault) }
     var err by remember { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
     fun query(block:suspend ()->Unit) {
@@ -293,17 +739,54 @@ private fun diff(old: String, target: String): AnnotatedString {
                     q=guess.title; byId=false; tv=guess.episode!=null || guess.kind==Kind.TV
                     season=(guess.season ?: 1).toString(); number=guess.episode?.toString().orEmpty()
                     chosen=null; group=null; groups=emptyList(); results=vm.search(q,tv,false)
-                } }) { Text(stringResource(R.string.label_ask_ai)) }
+                } }) {
+                    Glyph(Icons.Outlined.AutoAwesome, blue, 18)
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.label_ask_ai))
+                }
             }
-            if (working) LinearProgressIndicator()
+            if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (err.isNotEmpty()) Text(err,color=cloud.danger.ink)
             results.forEach { hit ->
-                TextButton(onClick={ chosen=hit; group=null; groups=emptyList(); results=emptyList() }) {
-                    Text("${hit.title}  ·  ${hit.year ?: "—"}  #${hit.id}")
+                Row(
+                    Modifier.fillMaxWidth().clip(CloudShape.card).background(cloud.inset)
+                        .border(CloudSize.cardBorder, cloud.cardBorder, CloudShape.card)
+                        .clickable { chosen = hit; group = null; groups = emptyList(); results = emptyList() }
+                        .padding(CloudSpace.sm),
+                    horizontalArrangement = Arrangement.spacedBy(CloudSpace.md),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PosterBox(hit.poster, hit.title, CloudSize.searchPosterWidth)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(hit.title, style = CloudType.listTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(CloudSpace.xs), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            hit.year?.let { Sub(it.toString()) }
+                            RatingBadge(hit.rating)
+                            Sub("#${hit.id}")
+                        }
+                        if (hit.overview.isNotBlank()) {
+                            Text(hit.overview, style = CloudType.metadata, color = cloud.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
             }
             chosen?.let { show ->
-                Strong("${show.title}  #${show.id}")
+                Row(
+                    Modifier.fillMaxWidth().clip(CloudShape.card).background(cloud.selected)
+                        .padding(CloudSpace.md),
+                    horizontalArrangement = Arrangement.spacedBy(CloudSpace.md),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PosterBox(show.poster, show.title, CloudSize.searchPosterWidth)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Strong("${show.title}  #${show.id}")
+                        if (show.original.isNotBlank() && !show.original.equals(show.title, true)) Sub(show.original)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(CloudSpace.xs)) {
+                            show.year?.let { Sub(it.toString()) }
+                            RatingBadge(show.rating)
+                        }
+                    }
+                }
                 if (tv) {
                     Row(horizontalArrangement=Arrangement.spacedBy(CloudSpace.md)) {
                         Entry(stringResource(R.string.label_season),season,Modifier.weight(1f),number=true) { season=it }
@@ -317,10 +800,13 @@ private fun diff(old: String, target: String): AnnotatedString {
                         groups.forEach { g -> TextButton(onClick={ group=g; groups=emptyList() }) { Text(g.name) } }
                     }
                     Toggle(stringResource(R.string.label_apply_to_this_season_in_folder),all) { all=it }
+                    if (all) {
+                        Entry(stringResource(R.string.preview_episode_offset_hint), offset) { offset = it }
+                    }
                 }
                 Action(stringResource(R.string.label_update_preview),Icons.Outlined.Done,!working && (!tv ||
                     ((season.toIntOrNull() ?: -1) in 0..999 && (number.toIntOrNull() ?: -1) in 1..9999))) {
-                    vm.correct(p,show,season.toIntOrNull(),number.toIntOrNull(),group,all); close()
+                    vm.correct(p,show,season.toIntOrNull(),number.toIntOrNull(),group,all, offset.trim().toIntOrNull() ?: 0); close()
                 }
             }
             Spacer(Modifier.height(CloudSpace.xl))

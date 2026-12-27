@@ -23,7 +23,7 @@ data class FolderPlan(val file: CloudFile, val target: String, val depth: Int,
 }
 
 object FolderPlanner {
-    private val param=Regex("""\{(title|originalTitle|year|season)(:02d)?\}""")
+    private val param=Regex("""\{(title|originalTitle|year|season|tmdbId)(:02d)?\}""")
     private val seasonName=Regex("""(?i)^(?:season[ ._-]*|s)\d{1,3}$|^第.+季$|^(specials|特别篇)$""")
     private val common=setOf("movies","movie","tv","shows","series","anime","videos","media","电影","影视","剧集","动漫","电视剧","动画","美剧","下载","资源库","我的资源")
     fun valid(template:String, season:Boolean=false): Boolean {
@@ -42,6 +42,7 @@ object FolderPlanner {
                 "title" -> show.title
                 "originalTitle" -> show.original
                 "year" -> year?.toString().orEmpty()
+                "tmdbId" -> show.id.takeIf { it > 0 }?.toString().orEmpty()
                 else -> season.toString().padStart(if (part.groupValues[2].isEmpty()) 1 else 2,'0')
             }
         }

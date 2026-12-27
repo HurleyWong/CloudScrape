@@ -12,6 +12,7 @@ import kotlinx.serialization.Serializable
     val expired: Boolean = false, val remoteId: String = "") {
     val isOpenList get() = mountId > 0
     val isFolder get() = treeUri.isNotEmpty()
+    val isWebDav get() = driveType == "webdav"
 }
 @Serializable data class Keys(val tmdb: String = "", val endpoint: String = "https://api.openai.com/v1/",
     val ai: String = "", val model: String = "gpt-4o-mini")

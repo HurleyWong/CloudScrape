@@ -5,9 +5,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -16,10 +20,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.cloudscrape.app.ui.theme.*
+import java.util.Locale
 
 @Composable
 internal fun Hairline(modifier: Modifier = Modifier) {
@@ -50,12 +59,45 @@ internal fun FolderIcon(size: Dp = CloudSize.fileIcon) {
 
 @Composable
 internal fun CapacityBar(fraction: Float) {
+    val brush = Brush.horizontalGradient(listOf(cloud.brand.accent, cloud.brandGradientEnd))
     Box(
         Modifier.fillMaxWidth().height(CloudSize.capacityBar)
             .clip(CloudShape.pill).background(cloud.capacityTrack)
     ) {
         Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight()
-            .background(cloud.capacityFill, CloudShape.pill))
+            .background(brush, CloudShape.pill))
+    }
+}
+
+@Composable
+internal fun MicroTag(text: String, tint: Color = cloud.brand.ink, container: Color = cloud.selected) {
+    Text(
+        text = text,
+        color = tint,
+        style = CloudType.badge.copy(fontWeight = FontWeight.SemiBold),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .background(container, CloudShape.chip)
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+    )
+}
+
+@Composable
+internal fun RatingBadge(rating: Double) {
+    if (rating <= 0.0) return
+    Row(
+        Modifier.background(cloud.warning.container, CloudShape.pill)
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Icon(Icons.Rounded.Star, null, Modifier.size(13.dp), tint = cloud.rating)
+        Text(
+            String.format(Locale.US, "%.1f", rating),
+            color = cloud.warning.ink,
+            style = CloudType.badge.copy(fontWeight = FontWeight.SemiBold)
+        )
     }
 }
 
@@ -69,7 +111,8 @@ internal fun Choice(
     FilterChip(
         selected = selected, onClick = onClick, label = label, enabled = enabled,
         modifier = Modifier.minimumInteractiveComponentSize().heightIn(min = CloudSize.filterVisualHeight),
-        shape = CloudShape.pill, border = null,
+        shape = CloudShape.pill,
+        border = if (selected) BorderStroke(1.dp, cloud.brand.accent.copy(alpha = 0.35f)) else BorderStroke(CloudSize.cardBorder, cloud.cardBorder),
         colors = FilterChipDefaults.filterChipColors(
             containerColor = cloud.inset, labelColor = cloud.body,
             selectedContainerColor = cloud.selected, selectedLabelColor = blue,
@@ -82,7 +125,10 @@ internal fun Choice(
 internal fun ActionTray(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier.fillMaxWidth().padding(vertical = CloudSpace.sm)
-            .background(cloud.actionBar, CloudShape.group).padding(CloudSpace.sm),
+            .clip(CloudShape.group)
+            .background(cloud.actionBar)
+            .border(CloudSize.cardBorder, cloud.cardBorder, CloudShape.group)
+            .padding(CloudSpace.sm),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(CloudSpace.sm),
         content = content,

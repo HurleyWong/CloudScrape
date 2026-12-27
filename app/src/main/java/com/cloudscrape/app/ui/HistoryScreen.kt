@@ -53,7 +53,9 @@ import kotlinx.coroutines.launch
         if (uri!=null) vm.importHistory(uri,target)
     }
     Column(
-        Modifier.fillMaxWidth().background(surface,CloudShape.group).padding(CloudSpace.cardPadding),
+        Modifier.fillMaxWidth().clip(CloudShape.group).background(surface)
+            .border(CloudSize.cardBorder, cloud.cardBorder, CloudShape.group)
+            .padding(CloudSpace.cardPadding),
         verticalArrangement=Arrangement.spacedBy(CloudSpace.sm)
     ) {
         FlowRow(verticalArrangement=Arrangement.spacedBy(CloudSpace.sm),horizontalArrangement=Arrangement.spacedBy(CloudSpace.sm)) {
@@ -187,14 +189,53 @@ import kotlinx.coroutines.launch
 @Composable fun HistoryScreen(vm: LibraryViewModel,s: State,wide: Boolean) {
     val history by vm.history.collectAsStateWithLifecycle()
     val drive = s.profile?.drive
-    val list = remember(history,drive) { history.filter { it.batch.drive == drive } }
+    val all = remember(history,drive) { history.filter { it.batch.drive == drive } }
+    var filter by rememberSaveable(drive) { mutableIntStateOf(0) }
+    val list = remember(all, filter) {
+        when (filter) {
+            1 -> all.filter { it.batch.status == "DONE" }
+            2 -> all.filter { it.batch.status == "PARTIAL" || it.batch.status == "RUNNING" }
+            3 -> all.filter { it.batch.status == "UNDONE" }
+            else -> all
+        }
+    }
+    val totalOrganized = remember(all) { all.sumOf { it.batch.changed } }
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val timestamp = remember(locale) { SimpleDateFormat("yyyy-MM-dd HH:mm",locale) }
     var request by remember(drive) { mutableStateOf<BatchEntity?>(null) }
     LazyVerticalGrid(GridCells.Fixed(if (wide) 2 else 1),
         contentPadding=PaddingValues(horizontal=CloudSpace.pageHorizontal,vertical=CloudSpace.xs),
         verticalArrangement=Arrangement.spacedBy(CloudSpace.cardGap),horizontalArrangement=Arrangement.spacedBy(CloudSpace.cardGap)) {
+        if (all.isNotEmpty()) {
+            item(span={ GridItemSpan(maxLineSpan) }) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(CloudSpace.cardGap)) {
+                    Block(Modifier.weight(1f)) {
+                        Sub(stringResource(R.string.history_stats_batches))
+                        Text("${all.size}", style = CloudType.pageTitle, color = blue)
+                    }
+                    Block(Modifier.weight(1f)) {
+                        Sub(stringResource(R.string.history_stats_items))
+                        Text("$totalOrganized", style = CloudType.pageTitle, color = mint)
+                    }
+                }
+            }
+        }
         item(span={ GridItemSpan(maxLineSpan) }) { BackupPanel(vm,s) }
+        if (all.isNotEmpty()) {
+            item(span={ GridItemSpan(maxLineSpan) }) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(CloudSpace.sm)
+                ) {
+                    listOf(
+                        R.string.history_filter_all, R.string.history_filter_done,
+                        R.string.history_filter_partial, R.string.history_filter_undone
+                    ).forEachIndexed { idx, resId ->
+                        Choice(filter == idx, { filter = idx }, { Text(stringResource(resId), style = CloudType.filter) })
+                    }
+                }
+            }
+        }
         if (list.isEmpty()) item(span={ GridItemSpan(maxLineSpan) }) {
             Empty(Icons.Outlined.History,stringResource(R.string.label_no_changes_yet),stringResource(R.string.label_only_batches_for_the_current_drive_appear_here))
         }

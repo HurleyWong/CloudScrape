@@ -12,6 +12,10 @@ import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -86,7 +90,9 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
 
 @Composable fun Block(modifier: Modifier=Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier.fillMaxWidth().clip(shape).background(surface).padding(CloudSpace.cardPadding),
+        modifier.fillMaxWidth().clip(shape).background(surface)
+            .border(CloudSize.cardBorder, cloud.cardBorder, shape)
+            .padding(CloudSpace.cardPadding),
         verticalArrangement = Arrangement.spacedBy(CloudSpace.md), content = content
     )
 }
@@ -94,15 +100,21 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
 @Composable fun Action(label: String, icon: ImageVector, enabled: Boolean=true, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val color by animateColorAsState(
+    val start by animateColorAsState(
         if (pressed) cloud.pressed else primary, tween(CloudMotion.pressMillis), label = "press"
     )
+    val end by animateColorAsState(
+        if (pressed) cloud.pressed else cloud.brandGradientEnd, tween(CloudMotion.pressMillis), label = "pressEnd"
+    )
+    val gradient = Brush.horizontalGradient(listOf(start, end))
     Button(
         onClick = onClick, enabled = enabled, interactionSource = interaction,
-        modifier = Modifier.fillMaxWidth().heightIn(min = CloudSize.minButtonHeight),
+        modifier = Modifier.fillMaxWidth().heightIn(min = CloudSize.minButtonHeight)
+            .clip(CloudShape.pill)
+            .then(if (enabled) Modifier.background(gradient, CloudShape.pill) else Modifier.background(cloud.selected, CloudShape.pill)),
         colors = ButtonDefaults.buttonColors(
-            containerColor = color, contentColor = cloud.onBrand,
-            disabledContainerColor = cloud.selected, disabledContentColor = cloud.meta,
+            containerColor = Color.Transparent, contentColor = cloud.onBrand,
+            disabledContainerColor = Color.Transparent, disabledContentColor = cloud.meta,
         ),
         elevation = null, shape = CloudShape.pill
     ) {
@@ -174,6 +186,8 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
         val tabs = listOf(stringResource(R.string.label_drive),stringResource(R.string.label_identify),stringResource(R.string.label_history),stringResource(R.string.label_settings))
         val titles = listOf(stringResource(R.string.label_my_drive),stringResource(R.string.label_preview),stringResource(R.string.label_history_2),stringResource(R.string.label_settings))
         val icons = listOf(Icons.Outlined.Cloud,Icons.Outlined.CenterFocusStrong,Icons.Outlined.History,Icons.Outlined.Settings)
+        val activeIcons = listOf(Icons.Filled.Cloud,Icons.Filled.CenterFocusStrong,Icons.Filled.History,Icons.Filled.Settings)
+        var showSources by rememberSaveable { mutableStateOf(false) }
         fun go(i: Int) = nav.navigate(i.toString()) {
             popUpTo("0") { saveState=true }
             launchSingleTop=true
@@ -198,11 +212,30 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
                     cloud.text, closeGuide)
                 Text(if (guide) stringResource(R.string.tmdb_guide) else titles[tab],
                     Modifier.weight(1f),style=if (guide) CloudType.sectionTitle else CloudType.pageTitle)
-                if (!guide && s.profile!=null) Pill(when {
-                    s.localFolder -> stringResource(R.string.local_folder)
-                    s.folderSource -> stringResource(R.string.bound_folder)
-                    else -> "AliPan"
-                },blue)
+                if (!guide && s.profile!=null) Box(
+                    Modifier.clip(CloudShape.pill).clickable(enabled = !s.busy) { showSources = true }
+                ) {
+                    Row(
+                        Modifier.background(cloud.selected, CloudShape.pill)
+                            .border(CloudSize.cardBorder, cloud.brand.accent.copy(alpha = 0.25f), CloudShape.pill)
+                            .padding(horizontal = CloudSpace.md, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(CloudSpace.xs)
+                    ) {
+                        Glyph(when {
+                            s.webDavSource -> Icons.Outlined.Dns
+                            s.folderSource -> Icons.Outlined.FolderOpen
+                            else -> Icons.Outlined.Cloud
+                        }, blue, 15)
+                        Text(when {
+                            s.webDavSource -> stringResource(R.string.webdav_title)
+                            s.localFolder -> stringResource(R.string.local_folder)
+                            s.folderSource -> stringResource(R.string.bound_folder)
+                            else -> "AliPan"
+                        }, color = cloud.brand.ink, style = CloudType.badge, maxLines = 1)
+                        Glyph(Icons.Outlined.KeyboardArrowDown, cloud.brand.ink, 15)
+                    }
+                }
                 if (tab==0 && s.profile != null) Symbol(Icons.Outlined.Refresh,stringResource(R.string.label_reload)) {
                     val q=s.find
                     if (q!=null && q.entered==null) vm.runFind(q.query,q.hereOnly,true) else vm.refreshFolder()
@@ -214,14 +247,25 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
                 Hairline()
                 NavigationBar(containerColor=cloud.navigation,tonalElevation=CloudSize.surfaceElevation) {
                     tabs.forEachIndexed { i, label ->
+                        val selected = i == tab
                         NavigationBarItem(
-                            selected = i == tab, onClick = { go(i) },
-                            icon = { Icon(icons[i], null, Modifier.size(CloudSize.navIcon)) },
+                            selected = selected, onClick = { go(i) },
+                            icon = {
+                                BadgedBox(badge = {
+                                    if (i == 1 && s.plans.isNotEmpty()) {
+                                        Badge(containerColor = blue, contentColor = cloud.onBrand) {
+                                            Text(s.plans.size.coerceAtMost(99).toString())
+                                        }
+                                    }
+                                }) {
+                                    Icon(if (selected) activeIcons[i] else icons[i], null, Modifier.size(CloudSize.navIcon))
+                                }
+                            },
                             label = { Text(label, style = CloudType.navigation) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = blue, selectedTextColor = blue,
                                 unselectedIconColor = muted, unselectedTextColor = muted,
-                                indicatorColor = cloud.navigation,
+                                indicatorColor = cloud.selected,
                             )
                         )
                     }
@@ -294,5 +338,84 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
         } else if (s.batch != null) BatchSheet(vm,s)
         if (s.error != null) AlertDialog(onDismissRequest=vm::dismissError,title={ Strong(stringResource(R.string.label_action_incomplete)) },
             text={ Text(s.error.orEmpty()) },confirmButton={ TextButton(onClick=vm::dismissError) { Text(stringResource(R.string.label_close)) } })
+        if (showSources) SourceSwitcherSheet(s, vm, access,
+            openAccounts = { showSources = false; nav.navigate(SettingsPage.ACCOUNT.route) { launchSingleTop = true } },
+            dismiss = { showSources = false }
+        )
+    }
+}
+
+@Composable
+private fun SourceSwitcherSheet(
+    s: State, vm: LibraryViewModel, access: AccessActions,
+    openAccounts: () -> Unit, dismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = dismiss,
+        shape = CloudShape.sheet,
+        containerColor = cloud.dialog,
+        tonalElevation = CloudSize.surfaceElevation,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = CloudSpace.sheetPadding).padding(bottom = CloudSpace.xl),
+            verticalArrangement = Arrangement.spacedBy(CloudSpace.md)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Strong(stringResource(R.string.drive_source_switch), Modifier.weight(1f))
+                TextButton(onClick = openAccounts) { Text(stringResource(R.string.label_manage_accounts)) }
+            }
+            s.accounts.forEach { acc ->
+                val active = acc.key == s.account
+                Row(
+                    Modifier.fillMaxWidth().clip(CloudShape.card)
+                        .background(if (active) cloud.selected else cloud.inset)
+                        .border(if (active) 1.dp else CloudSize.cardBorder, if (active) blue.copy(alpha = 0.4f) else cloud.cardBorder, CloudShape.card)
+                        .clickable(enabled = !s.busy) {
+                            dismiss()
+                            if (!active) vm.switch(acc)
+                        }
+                        .padding(CloudSpace.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(CloudSpace.md)
+                ) {
+                    Box(Modifier.size(CloudSize.fileIcon).background(surface, CloudShape.fileIcon), contentAlignment = Alignment.Center) {
+                        when {
+                            acc.isWebDav -> Glyph(Icons.Outlined.Dns, blue, 22)
+                            acc.isFolder -> FolderIcon(24.dp)
+                            else -> Glyph(Icons.Outlined.Cloud, blue, 22)
+                        }
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(acc.nickname.ifBlank { if (acc.isWebDav) "WebDAV" else "AliPan" },
+                            style = CloudType.listTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Sub(when {
+                            acc.isWebDav -> acc.client
+                            acc.isFolder -> stringResource(R.string.bound_folder)
+                            else -> stringResource(R.string.label_alipan_connected)
+                        })
+                    }
+                    if (active) Glyph(Icons.Outlined.CheckCircle, blue, 22)
+                }
+            }
+            Hairline()
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(CloudSpace.sm), verticalArrangement = Arrangement.spacedBy(CloudSpace.sm)) {
+                SoftButton(onClick = { dismiss(); access.ali() }, enabled = !s.busy) {
+                    Glyph(Icons.Outlined.Cloud, blue, 18)
+                    Spacer(Modifier.width(CloudSpace.xs))
+                    Text(stringResource(R.string.label_connect_alipan_2))
+                }
+                SoftButton(onClick = { dismiss(); access.webdav() }, enabled = !s.busy) {
+                    Glyph(Icons.Outlined.Dns, blue, 18)
+                    Spacer(Modifier.width(CloudSpace.xs))
+                    Text(stringResource(R.string.webdav_add))
+                }
+                SoftButton(onClick = { dismiss(); access.folder() }, enabled = !s.busy) {
+                    Glyph(Icons.Outlined.FolderOpen, blue, 18)
+                    Spacer(Modifier.width(CloudSpace.xs))
+                    Text(stringResource(R.string.choose_folder))
+                }
+            }
+        }
     }
 }

@@ -3,9 +3,11 @@ package com.cloudscrape.app.domain
 object Naming {
     private val variable = Regex("""\{(\w+)(:02d)?\}""")
     private val illegal = Regex("""[\\/:*?"<>|\p{Cc}]""")
-    private val fields = setOf("title","originalTitle","year","resolution","videoCodec","source","audio",
-        "ext","season","episode","episodeTitle")
-    fun clean(s: String) = s.replace(illegal," ").replace(Regex("""\s+""")," ")
+    private val fields = setOf("title","originalTitle","year","resolution","hdr","source","videoCodec","audio",
+        "ext","season","episode","episodeTitle","tmdbId")
+    fun clean(s: String) = s.replace(illegal," ")
+        .replace(Regex("""\(\s*\)|（\s*）|\[\s*]"""),"")
+        .replace(Regex("""\s+""")," ")
         .replace(Regex("""\s*\.+\s*"""),".").trim(' ','.')
     fun valid(t: String): Boolean {
         val literals = t.replace(variable,"")
@@ -22,9 +24,9 @@ object Naming {
         }
         require(valid(template) && (!show.tv || ep != null)) { "Invalid template or episode" }
         val values = mapOf("title" to show.title, "originalTitle" to show.original, "year" to (show.year ?: p.year),
-            "resolution" to p.resolution, "source" to p.source, "videoCodec" to p.videoCodec,
+            "resolution" to p.resolution, "hdr" to p.hdr, "source" to p.source, "videoCodec" to p.videoCodec,
             "audio" to p.audio, "season" to ep?.season, "episode" to ep?.number, "episodeTitle" to ep?.title,
-            "ext" to p.ext)
+            "tmdbId" to show.id.takeIf { it > 0 }, "ext" to p.ext)
         val forced = if (duplicate && !show.tv) {
             require(values["year"] != null) { "Missing year" }
             if ("{year}" !in template) template.replace("{title}","{title}.{year}") else template
@@ -38,14 +40,22 @@ object Naming {
     }
     fun folders(r: Rules, show: Show, ep: Episode?, year: Int? = show.year): List<String> = buildList {
         if (r.archive) {
-            add(clean(show.title) + (year?.let { " ($it)" } ?: ""))
-            if (ep != null) add("Season "+ep.season.toString().padStart(2,'0'))
+            val showTemplate = if (show.tv) r.seriesFolder else r.movieFolder
+            val top = if (FolderPlanner.valid(showTemplate)) FolderPlanner.render(showTemplate, show, year)
+            else clean(show.title) + (year?.let { " ($it)" } ?: "")
+            add(top)
+            if (ep != null) {
+                val seasonDir = if (FolderPlanner.valid(r.seasonFolder, true))
+                    FolderPlanner.render(r.seasonFolder, show, year, ep.season)
+                else "Season " + ep.season.toString().padStart(2, '0')
+                add(seasonDir)
+            }
         }
     }
     fun sample(r: Rules, type: Int): String {
-        val show = Show(1,"星际穿越","Interstellar",2014,type != 0)
+        val show = Show(157336,"星际穿越","Interstellar",2014,type != 0)
         val ep = if (type == 0) null else Episode(if (type == 1) 1 else 0,2,"幕后")
-        return runCatching { name(r,Parsed("","mkv", resolution = "2160p",source = "WEB-DL",videoCodec = "HEVC"),show,ep) }
+        return runCatching { name(r,Parsed("","mkv", resolution = "2160p",source = "WEB-DL",videoCodec = "HEVC",audio = "DDP5.1",hdr = "DV"),show,ep) }
             .getOrDefault("—")
     }
 }

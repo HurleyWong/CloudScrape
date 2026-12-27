@@ -3,8 +3,10 @@ package com.cloudscrape.app.ui
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.cloudscrape.app.data.AiCheck
 import com.cloudscrape.app.data.Keys
 import com.cloudscrape.app.data.TmdbCheck
+import com.cloudscrape.app.data.checkAi
 import com.cloudscrape.app.data.checkTmdb
 import com.cloudscrape.app.domain.Rules
 import kotlinx.coroutines.Job
@@ -16,7 +18,10 @@ internal class SettingsEditor(private var savedRules: Rules, private var savedKe
     val keys = mutableStateOf(savedKeys)
     val checking = mutableStateOf(false)
     val result = mutableStateOf<TmdbCheck?>(null)
+    val checkingAi = mutableStateOf(false)
+    val aiResult = mutableStateOf<AiCheck?>(null)
     private var test: Job? = null
+    private var aiTest: Job? = null
 
     fun sync(current: Rules, credentials: Keys) {
         if (savedRules != current) {
@@ -26,6 +31,7 @@ internal class SettingsEditor(private var savedRules: Rules, private var savedKe
         if (savedKeys != credentials) {
             savedKeys = credentials
             if (credentials.tmdb != keys.value.tmdb) resetTest()
+            if (credentials.ai != keys.value.ai || credentials.endpoint != keys.value.endpoint || credentials.model != keys.value.model) resetAiTest()
             keys.value = credentials
         }
     }
@@ -35,10 +41,21 @@ internal class SettingsEditor(private var savedRules: Rules, private var savedKe
         keys.value = keys.value.copy(tmdb = text.trim())
     }
 
+    fun editAi(next: Keys) {
+        resetAiTest()
+        keys.value = next
+    }
+
     private fun resetTest() {
         test?.cancel()
         result.value = null
         checking.value = false
+    }
+
+    private fun resetAiTest() {
+        aiTest?.cancel()
+        aiResult.value = null
+        checkingAi.value = false
     }
 
     fun testConnection() {
@@ -50,6 +67,18 @@ internal class SettingsEditor(private var savedRules: Rules, private var savedKe
             val response = checkTmdb(credential)
             if (credential == keys.value.tmdb) result.value = response
             checking.value = false
+        }
+    }
+
+    fun testAiConnection() {
+        val snapshot = keys.value
+        if (checkingAi.value || snapshot.ai.isBlank()) return
+        checkingAi.value = true
+        aiResult.value = null
+        aiTest = viewModelScope.launch {
+            val response = checkAi(snapshot)
+            if (snapshot == keys.value) aiResult.value = response
+            checkingAi.value = false
         }
     }
 }

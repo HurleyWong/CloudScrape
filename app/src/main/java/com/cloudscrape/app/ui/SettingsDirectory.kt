@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cloudscrape.app.R
+import com.cloudscrape.app.domain.PlayerStrategy
 import com.cloudscrape.app.ui.theme.*
 
 internal enum class SettingsPage(val route: String, val title: Int, val icon: ImageVector, val editable: Boolean = false) {
@@ -62,9 +63,11 @@ internal fun SettingsDirectory(vm: LibraryViewModel, s: State, wide: Boolean, op
                 if (s.keys.tmdb.isNotBlank()) R.string.settings_configured else R.string.settings_not_set
             ))
             Separator()
-            MenuRow(SettingsPage.AI, open)
+            MenuRow(SettingsPage.AI, open, stringResource(
+                if (s.keys.ai.isNotBlank()) R.string.settings_configured else R.string.settings_not_set
+            ))
             Separator()
-            MenuRow(SettingsPage.NAMES, open)
+            MenuRow(SettingsPage.NAMES, open, PlayerStrategy.from(s.rules.playerPreset)?.displayName.orEmpty())
             Separator()
             MenuRow(SettingsPage.ORGANIZE, open)
         }
@@ -95,7 +98,11 @@ private fun MenuGroup(label: Int, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(CloudSpace.sm)) {
         Text(stringResource(label), Modifier.padding(start = CloudSpace.md),
             color = cloud.body, style = CloudType.filter)
-        Column(Modifier.fillMaxWidth().clip(CloudShape.group).background(surface), content = content)
+        Column(
+            Modifier.fillMaxWidth().clip(CloudShape.group).background(surface)
+                .border(CloudSize.cardBorder, cloud.cardBorder, CloudShape.group),
+            content = content
+        )
     }
 }
 

@@ -57,6 +57,15 @@ internal fun UpdateScreen(vm: UpdateViewModel = viewModel()) {
         if (s.checking || s.installing) LinearProgressIndicator(Modifier.fillMaxWidth())
         s.error?.let { Text(stringResource(it), style = CloudType.path, color = cloud.danger.ink) }
         if (release != null && !s.checking) {
+            if (release.notes.isNotBlank()) {
+                Column(
+                    Modifier.fillMaxWidth().background(cloud.inset, CloudShape.input).padding(CloudSpace.md),
+                    verticalArrangement = Arrangement.spacedBy(CloudSpace.xs)
+                ) {
+                    Text(stringResource(R.string.up_changelog, release.version), style = CloudType.filter, color = cloud.brand.ink)
+                    Text(release.notes, style = CloudType.metadata, color = cloud.body)
+                }
+            }
             val size = release.size
             when {
                 s.ready -> {

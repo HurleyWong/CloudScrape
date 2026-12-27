@@ -30,14 +30,17 @@ data class Parsed(
     val title: String, val ext: String, val year: Int? = null, val season: Int? = null,
     val episode: Int? = null, val resolution: String = "", val source: String = "",
     val videoCodec: String = "", val audio: String = "", val kind: Kind = Kind.MOVIE,
-    val confident: Boolean = true
+    val confident: Boolean = true, val hdr: String = ""
 )
 
 @Serializable
 data class Show(val id: Int, val title: String, val original: String, val year: Int?,
-    val tv: Boolean, val poster: String = "", val anime: Boolean = false, val overview: String = "")
+    val tv: Boolean, val poster: String = "", val anime: Boolean = false, val overview: String = "",
+    val backdrop: String = "", val rating: Double = 0.0, val genres: List<String> = emptyList(),
+    val tagline: String = "", val releaseDate: String = "")
 @Serializable
-data class Episode(val season: Int, val number: Int, val title: String)
+data class Episode(val season: Int, val number: Int, val title: String,
+    val overview: String = "", val airDate: String = "", val still: String = "", val rating: Double = 0.0)
 @Serializable
 data class Group(val id: String, val name: String)
 @Serializable
@@ -68,5 +71,7 @@ data class Rules(
     val nfo: Boolean = false, val poster: Boolean = false, val aiAuto: Boolean = false,
     val renameFiles: Boolean = true, val renameFolders: Boolean = false, val renameSeasons: Boolean = false,
     val movieFolder: String = "{title} ({year})", val seriesFolder: String = "{title} ({year})",
-    val seasonFolder: String = "Season {season:02d}"
+    val seasonFolder: String = "Season {season:02d}",
+    val fanart: Boolean = false, val folderCover: Boolean = false, val tvshowNfo: Boolean = false,
+    val playerPreset: String = "vidhub"
 )

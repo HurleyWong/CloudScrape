@@ -48,7 +48,7 @@ import com.cloudscrape.app.ui.theme.*
         },dismissButton={ TextButton(onClick=close) { Text(stringResource(R.string.label_cancel)) } })
 }
 
-@Composable internal fun FileMenu(vm:LibraryViewModel,file:CloudFile,enabled:Boolean) {
+@Composable internal fun FileMenu(vm:LibraryViewModel,file:CloudFile,enabled:Boolean,canTrash:Boolean=true) {
     var expanded by remember { mutableStateOf(false) }
     var action by rememberSaveable(file.id) { mutableIntStateOf(0) }
     Box {
@@ -59,10 +59,12 @@ import com.cloudscrape.app.ui.theme.*
             DropdownMenuItem(text={ Text(stringResource(R.string.manual_rename)) },enabled=enabled,
                 leadingIcon={ Glyph(Icons.Outlined.DriveFileRenameOutline,blue) },
                 onClick={ expanded=false; action=1 })
-            Hairline(Modifier.padding(horizontal=CloudSpace.md))
-            DropdownMenuItem(text={ Text(stringResource(R.string.manual_delete),color=cloud.danger.ink) },enabled=enabled,
-                leadingIcon={ Glyph(Icons.Outlined.DeleteOutline,danger) },
-                onClick={ expanded=false; action=2 })
+            if (canTrash) {
+                Hairline(Modifier.padding(horizontal=CloudSpace.md))
+                DropdownMenuItem(text={ Text(stringResource(R.string.manual_delete),color=cloud.danger.ink) },enabled=enabled,
+                    leadingIcon={ Glyph(Icons.Outlined.DeleteOutline,danger) },
+                    onClick={ expanded=false; action=2 })
+            }
         }
     }
     if (action==1) NameDialog(file,file.name,{ action=0 }) { vm.rename(file,it) }
@@ -88,16 +90,17 @@ import com.cloudscrape.app.ui.theme.*
     access:AccessActions,drive:()->Unit,unlink:()->Unit) {
     val context=LocalContext.current
     val active=a.key==s.account && s.profile!=null
-    val nickname=a.nickname.ifBlank { "AliPan" }
+    val nickname=a.nickname.ifBlank { if (a.isWebDav) "WebDAV" else "AliPan" }
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(CloudSpace.md)) {
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(CloudSpace.md)) {
             Box(Modifier.size(CloudSize.avatar).clip(CloudShape.avatar).background(cloud.selected),contentAlignment=Alignment.Center) {
-                Glyph(Icons.Outlined.Cloud,blue,25)
+                Glyph(if (a.isWebDav) Icons.Outlined.Dns else Icons.Outlined.Cloud,blue,25)
                 if (a.avatar.isNotBlank()) AsyncImage(a.avatar,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
             }
             Column(Modifier.weight(1f)) {
                 Strong(nickname)
-                if (a.isOpenList && nickname.startsWith("AliPan ·")) Sub(stringResource(R.string.account_source_alias))
+                if (a.isWebDav) Sub(a.client)
+                else if (a.isOpenList && nickname.startsWith("AliPan ·")) Sub(stringResource(R.string.account_source_alias))
             }
             if (!expired) Pill(stringResource(R.string.account_linked),mint)
         }
@@ -105,14 +108,14 @@ import com.cloudscrape.app.ui.theme.*
         if (a.total>0) {
             Sub(Formatter.formatFileSize(context,a.used)+" / "+Formatter.formatFileSize(context,a.total))
             CapacityBar((a.used.toFloat()/a.total).coerceIn(0f,1f))
-        } else Sub(stringResource(R.string.account_space_missing))
+        } else if (!a.isWebDav) Sub(stringResource(R.string.account_space_missing))
         if (!active && !expired) TextButton(enabled=!s.busy,onClick={ vm.switch(a); drive() }) {
             Text(stringResource(R.string.account_open))
         }
         Hairline()
         FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(CloudSpace.sm)) {
             SoftButton(enabled=!s.busy,onClick={ vm.refreshAccount(a) }) { Text(stringResource(R.string.account_refresh)) }
-            SoftButton(enabled=!s.busy,onClick={ access.reauthorize(a) }) { Text(stringResource(R.string.account_relink)) }
+            if (!a.isWebDav) SoftButton(enabled=!s.busy,onClick={ access.reauthorize(a) }) { Text(stringResource(R.string.account_relink)) }
             SoftButton(enabled=!s.busy,onClick=unlink,background=cloud.danger.container,tint=cloud.danger.ink) {
                 Text(stringResource(R.string.account_unlink))
             }

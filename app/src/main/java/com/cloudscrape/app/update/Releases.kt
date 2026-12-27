@@ -19,7 +19,7 @@ internal val updateClient = OkHttpClient.Builder()
     .followSslRedirects(false).build()
 
 @Serializable
-internal data class Release(val version: String, val size: Long, val digest: String) {
+internal data class Release(val version: String, val size: Long, val digest: String, val notes: String = "") {
     init {
         require(stable.matches(version) && size in 1..536870912L && sha.matches(digest))
     }
@@ -33,7 +33,8 @@ internal data class Release(val version: String, val size: Long, val digest: Str
 }
 
 @Serializable private data class Listing(
-    val tag_name: String, val draft: Boolean, val prerelease: Boolean, val assets: List<Asset>
+    val tag_name: String, val draft: Boolean, val prerelease: Boolean, val assets: List<Asset>,
+    val body: String = ""
 )
 @Serializable private data class Asset(
     val name: String, val size: Long, val state: String, val digest: String? = null
@@ -49,7 +50,7 @@ internal fun parseRelease(raw: String): Release {
     val hash = requireNotNull(asset.digest)
     require(hash.startsWith("sha256:"))
     // Construct URLs locally. Never follow a download URL supplied in release metadata.
-    return Release(version, asset.size, hash.removePrefix("sha256:"))
+    return Release(version, asset.size, hash.removePrefix("sha256:"), listing.body.trim().take(4000))
 }
 
 internal class RateLimit : IOException()

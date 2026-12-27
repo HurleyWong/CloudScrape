@@ -24,7 +24,8 @@ import com.cloudscrape.app.ui.theme.*
 @Composable
 internal fun DriveSearchButton(enabled: Boolean, open: () -> Unit) {
     Row(Modifier.padding(top=CloudSpace.sm).fillMaxWidth().clip(CloudShape.card)
-        .background(surface).clickable(enabled=enabled,onClick=open)
+        .background(surface).border(CloudSize.cardBorder, cloud.cardBorder, CloudShape.card)
+        .clickable(enabled=enabled,onClick=open)
         .heightIn(min=CloudSize.minTouch).padding(horizontal=CloudSpace.lg),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(CloudSpace.sm)) {
         Glyph(Icons.Outlined.Search,muted,21)

@@ -1,0 +1,88 @@
+<resources>
+    <string name="webdav_title">WebDAV</string>
+    <string name="webdav_add">添加 WebDAV 服务器</string>
+    <string name="webdav_connect">连接 WebDAV</string>
+    <string name="webdav_intro">通过 HTTPS WebDAV 连接 NAS、Alist、CloudDrive2 或私有云。</string>
+    <string name="webdav_name">显示名称（可选）</string>
+    <string name="webdav_url">HTTPS 服务器地址</string>
+    <string name="webdav_user">用户名</string>
+    <string name="webdav_pass">密码</string>
+    <string name="webdav_test">测试连接</string>
+    <string name="webdav_testing">正在测试…</string>
+    <string name="webdav_ok">连接成功，目录可访问</string>
+    <string name="webdav_bad_url">请输入有效的 HTTPS WebDAV 地址。</string>
+    <string name="webdav_auth_failed">认证失败（401 / 403），请核对用户名和密码。</string>
+    <string name="webdav_network">连接超时或网络不可用，请检查地址与网络。</string>
+    <string name="webdav_unavailable">WebDAV 服务响应异常，请核对路径与权限。</string>
+    <string name="webdav_connected">WebDAV · 已连接</string>
+    <string name="change_webdav">确认修改 WebDAV 文件</string>
+
+    <string name="drive_new_folder">新建文件夹</string>
+    <string name="drive_folder_name">文件夹名称</string>
+    <string name="folder_created">已创建文件夹</string>
+    <string name="drive_videos_only">仅看视频</string>
+    <string name="drive_select_videos">选视频</string>
+    <string name="drive_source_switch">切换存储源</string>
+    <string name="drive_video_summary">%1$d 个视频 · %2$d 个文件夹</string>
+
+    <string name="preview_grouped">按作品分组</string>
+    <string name="preview_flat">平铺列表</string>
+    <string name="preview_ai_batch">AI 批量纠偏 (%1$d)</string>
+    <string name="ai_batch_done">AI 批量识别已完成</string>
+    <string name="preview_shift_episodes">集数偏移</string>
+    <string name="preview_shift_title">批量调整季集</string>
+    <string name="preview_shift_hint">批量调整当前作品下所有剧集的季号或集数，适合多季动漫或无序号资源。</string>
+    <string name="preview_shift_offset">集数偏移量（如 +12 或 -12）</string>
+    <string name="preview_shift_sequential">按自然顺序重排起始集数</string>
+    <string name="preview_shift_mode_offset">偏移调整 (±)</string>
+    <string name="preview_shift_mode_seq">按序重排 (1, 2, 3…)</string>
+    <string name="preview_shift_season">目标季号（留空保持原季）</string>
+    <string name="preview_shift_apply">应用调整</string>
+    <string name="batch_shift_done">已更新剧集编号</string>
+    <string name="preview_fix_show">修正作品</string>
+    <string name="preview_assets_label">附带生成：</string>
+    <string name="preview_episodes_count">共 %1$d 集</string>
+    <string name="preview_matched_ratio">已匹配 %1$d / %2$d</string>
+    <string name="preview_unmatched_group">待识别项目</string>
+    <string name="preview_episode_plot">本集简介</string>
+    <string name="preview_show_plot">剧情简介</string>
+    <string name="preview_no_overview">TMDB 暂无简介信息。</string>
+    <string name="preview_tmdb_id">TMDB #%1$d</string>
+    <string name="preview_aired">首播 %1$s</string>
+    <string name="preview_episode_offset_hint">同目录其余集数的偏移量（可选，默认 0）</string>
+
+    <string name="preset_title">播放器专属刮削策略</string>
+    <string name="preset_subtitle">参照 Filmix 最佳实践，一键配置命名模板、标准目录、NFO 与海报墙素材。</string>
+    <string name="preset_infuse_desc">TMDb 命名 · NFO · 海报 · 背景图 · Infuse 专属 folder.jpg</string>
+    <string name="preset_vidhub_desc">VidHub 标准命名 · 字幕联动 · NFO 与海报</string>
+    <string name="preset_emby_desc">tmdbid 标准目录 · tvshow.nfo · 分集 NFO · 海报与背景图</string>
+    <string name="preset_plex_desc">Plex 规范命名与季目录 · 适配云端刮削代理</string>
+    <string name="preset_kodi_desc">完整本地 NFO · tvshow.nfo · 海报 · 背景图 · folder.jpg</string>
+
+    <string name="template_insert_vars">点按快速插入变量</string>
+    <string name="template_tree_title">整理后目录树预览</string>
+    <string name="template_tree_movie">电影示例</string>
+    <string name="template_tree_tv">剧集示例</string>
+    <string name="organize_fanart">上传背景墙图 (fanart.jpg)</string>
+    <string name="organize_folder_cover">上传文件夹封面 (folder.jpg · Infuse 优化)</string>
+    <string name="organize_tvshow_nfo">生成剧集总览 (tvshow.nfo)</string>
+    <string name="organize_artwork_hint">目录级素材（tvshow.nfo、fanart.jpg、folder.jpg）每个作品目录仅生成一次，已存在时自动跳过。</string>
+
+    <string name="ai_presets_title">常用服务快捷预设</string>
+    <string name="ai_test">测试 AI 连接</string>
+    <string name="ai_testing">正在测试…</string>
+    <string name="ai_ready">AI 接口连接正常，可以使用。</string>
+    <string name="ai_invalid">AI 密钥无效或无权限（401 / 403）。</string>
+    <string name="ai_format">请填写完整的 HTTPS 地址、模型名称与 API Key。</string>
+    <string name="ai_network">连接超时或网络不可用，请检查网络。</string>
+    <string name="ai_unavailable">AI 服务返回异常，请核对接口地址与模型名称。</string>
+
+    <string name="history_stats_batches">整理批次</string>
+    <string name="history_stats_items">累计整理</string>
+    <string name="history_filter_all">全部</string>
+    <string name="history_filter_done">已完成</string>
+    <string name="history_filter_partial">部分失败</string>
+    <string name="history_filter_undone">已回滚</string>
+
+    <string name="up_changelog">v%1$s 更新内容</string>
+</resources>

@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 import java.util.UUID
 
 data class Progress(val count: Int, val total: Int, val ok: Int, val skipped: Int, val failed: Int)
-@Serializable private data class Extra(val show: Show, val episode: Episode?)
+@Serializable private data class Extra(val show: Show, val episode: Episode?, val kind: String = "FILE")
 
 // One runner per confirmed operation. Persist intent before the first mutation of each file.
 // Track the two intermediate states too, so interrupted move + rename can be resumed or reversed.
@@ -63,18 +63,69 @@ class BatchRunner(private val dao: LibraryDao, private val cloud: CloudStoragePr
         dirs[file.parent]?.remove(file.id)
         dirs[target]?.set(file.id,actual)
     }
-    private fun xml(s: String) = s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
+    private fun xml(s: String) = s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;")
+    private fun nfoBytes(extra: Extra): ByteArray {
+        val show = extra.show
+        val ep = extra.episode
+        val genres = show.genres.joinToString("") { "<genre>${xml(it)}</genre>" }
+        val rating = if (show.rating > 0) "<rating>${"%.1f".format(java.util.Locale.US, show.rating)}</rating>" else ""
+        val premiered = if (show.releaseDate.isNotBlank()) "<premiered>${xml(show.releaseDate)}</premiered>" else ""
+        val tagline = if (show.tagline.isNotBlank()) "<tagline>${xml(show.tagline)}</tagline>" else ""
+        val original = if (show.original.isNotBlank()) "<originaltitle>${xml(show.original)}</originaltitle>" else ""
+        val xmlDoc = when {
+            extra.kind == "TVSHOW_NFO" -> buildString {
+                append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
+                append("<tvshow>")
+                append("<title>${xml(show.title)}</title>")
+                append(original)
+                append("<year>${show.year ?: ""}</year>")
+                append(premiered).append(rating).append(tagline)
+                append("<plot>${xml(show.overview)}</plot>")
+                append(genres)
+                append("<tmdbid>${show.id}</tmdbid>")
+                append("<uniqueid type=\"tmdb\" default=\"true\">${show.id}</uniqueid>")
+                append("</tvshow>")
+            }
+            ep != null -> buildString {
+                val epPlot = ep.overview.ifBlank { show.overview }
+                val epRating = if (ep.rating > 0) "<rating>${"%.1f".format(java.util.Locale.US, ep.rating)}</rating>" else ""
+                val aired = if (ep.airDate.isNotBlank()) "<aired>${xml(ep.airDate)}</aired>" else ""
+                append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
+                append("<episodedetails>")
+                append("<title>${xml(ep.title.ifBlank { show.title })}</title>")
+                append("<showtitle>${xml(show.title)}</showtitle>")
+                append("<season>${ep.season}</season>")
+                append("<episode>${ep.number}</episode>")
+                append(aired).append(epRating)
+                append("<plot>${xml(epPlot)}</plot>")
+                append("<uniqueid type=\"tmdb\">${show.id}</uniqueid>")
+                append("</episodedetails>")
+            }
+            else -> buildString {
+                append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
+                append("<movie>")
+                append("<title>${xml(show.title)}</title>")
+                append(original)
+                append("<year>${show.year ?: ""}</year>")
+                append(premiered).append(rating).append(tagline)
+                append("<plot>${xml(show.overview)}</plot>")
+                append(genres)
+                append("<tmdbid>${show.id}</tmdbid>")
+                append("<uniqueid type=\"tmdb\" default=\"true\">${show.id}</uniqueid>")
+                append("</movie>")
+            }
+        }
+        return xmlDoc.toByteArray()
+    }
     private suspend fun upload(row: ChangeEntity): String {
         check(!occupied(row.newParent,row.newName,"")) { "Asset already exists" }
         val extra = codec.decodeFromString<Extra>(row.oldName)
         val show = extra.show
-        val ep = extra.episode
-        val bytes = if (row.newName.endsWith(".nfo")) {
-            val tag = if (ep == null) "movie" else "episodedetails"
-            val series = if (ep == null) "" else "<showtitle>${xml(show.title)}</showtitle><season>${ep.season}</season><episode>${ep.number}</episode>"
-            val id = if (ep == null) "<uniqueid type=\"tmdb\" default=\"true\">${show.id}</uniqueid>" else ""
-            """<?xml version="1.0" encoding="UTF-8"?><$tag><title>${xml(ep?.title?.ifBlank { show.title } ?: show.title)}</title>$series$id<year>${show.year ?: ""}</year><plot>${xml(show.overview)}</plot></$tag>""".toByteArray()
-        } else catalog.poster(show)
+        val bytes = when {
+            row.newName.endsWith(".nfo") -> nfoBytes(extra)
+            extra.kind == "FANART" -> catalog.backdrop(show)
+            else -> catalog.poster(show)
+        }
         return cloud.upload(row.newParent,row.newName,bytes).also { dirs[row.newParent]?.set(it,CloudFile(it,row.newParent,row.newName)) }
     }
     private suspend fun runOne(intent: ChangeEntity, reverse: Boolean = false, ignore: Boolean = false): Boolean {
@@ -142,6 +193,7 @@ class BatchRunner(private val dao: LibraryDao, private val cloud: CloudStoragePr
         require((plans.isNotEmpty() || changes.isNotEmpty()) && plans.all { it.ready })
         require(changes.all { it.ready && it.file.folder })
         val staying=changes.flatMap { it.sources }.toSet()
+        val emittedFolderAssets = mutableSetOf<Pair<String, String>>()
         val b = BatchEntity(batchId,drive,System.currentTimeMillis(),path,root=root)
         dao.save(b)
         stats = Progress(0,changes.size + plans.sumOf { 1 + (if (r.sync) it.src.links.size else 0) + extras(it,r).size },0,0,0)
@@ -183,10 +235,32 @@ class BatchRunner(private val dao: LibraryDao, private val cloud: CloudStoragePr
                 }
                 if (i == 0) primary = result
             }
+            val show = p.show!!
             for (suffix in extras(p,r)) {
-                val row = ChangeEntity(batch=b.id,fileId="",oldParent="",oldName=codec.encodeToString(Extra(p.show!!,p.episode)),
+                val row = ChangeEntity(batch=b.id,fileId="",oldParent="",oldName=codec.encodeToString(Extra(show,p.episode)),
                     newParent=parent,newName=stem+suffix,path=folder,generated=true)
                 runOne(if (primary) row else row.copy(status="SKIPPED",error="Video skipped"))
+            }
+            if (primary && (r.tvshowNfo || r.fanart || r.folderCover)) {
+                val useShowRoot = show.tv && r.archive && p.id !in staying && p.folders.size >= 2
+                val assetParent = if (useShowRoot) attempt { destination(root, p.folders.take(1)) }.getOrDefault(parent) else parent
+                val assetPath = if (useShowRoot) p.folders.first() else folder
+                val folderAssets = buildList {
+                    if (r.tvshowNfo && show.tv) add(Triple("tvshow.nfo", "TVSHOW_NFO", true))
+                    if (r.fanart && show.backdrop.isNotBlank()) add(Triple("fanart.jpg", "FANART", true))
+                    if (r.folderCover && show.poster.isNotBlank()) add(Triple("folder.jpg", "FOLDER_COVER", true))
+                }.filter { (fileName, _, _) -> emittedFolderAssets.add(assetParent to fileName) }
+                if (folderAssets.isNotEmpty()) {
+                    stats = stats.copy(total = stats.total + folderAssets.size)
+                    progress(stats)
+                    for ((fileName, kind, _) in folderAssets) {
+                        val exists = attempt { occupied(assetParent, fileName, "") }.getOrDefault(false)
+                        val row = ChangeEntity(batch=b.id,fileId="",oldParent="",
+                            oldName=codec.encodeToString(Extra(show, null, kind)),
+                            newParent=assetParent,newName=fileName,path=assetPath,generated=true)
+                        runOne(if (exists) row.copy(status="SKIPPED", error="Already exists") else row)
+                    }
+                }
             }
         }
         for (change in changes) {
