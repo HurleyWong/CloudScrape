@@ -1,0 +1,28 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Android 13+ Material You monochrome themed silhouette matching cloud + clapperboard + play badge -->
+    <group
+        android:translateX="54"
+        android:translateY="54"
+        android:scaleX="0.96"
+        android:scaleY="0.96">
+        <group android:translateX="-54" android:translateY="-54">
+            <!-- Outer cloud with cutout clapperboard body & play triangle via evenOdd fill -->
+            <path
+                android:fillColor="#FFFFFFFF"
+                android:fillType="evenOdd"
+                android:pathData="M34,69 C23,69 20,57 27,51 C26,41 34,34 44,35 C49,27 65,28 70,38 C79,39 85,46 84,55 C83,63 77,69 68,69 Z M41,51 L67,46 L71,65 C71.4,67 70,69 68,69 L45,73 C43,73.4 41,72 40.6,70 Z" />
+            <!-- Tilted top clapper arm -->
+            <path
+                android:fillColor="#FFFFFFFF"
+                android:pathData="M39,46 L65,37 L66.6,41.5 L40.6,50.5 Z" />
+            <!-- Clapperboard bottom play badge -->
+            <path
+                android:fillColor="#FFFFFFFF"
+                android:pathData="M36,62 L47,68.5 L36,75 Z" />
+        </group>
+    </group>
+</vector>
