@@ -263,11 +263,16 @@ class BatchRunner(private val dao: LibraryDao, private val cloud: CloudStoragePr
                 }
             }
         }
-        for (change in changes) {
-            val f=change.file
-            val row=ChangeEntity(batch=b.id,fileId=f.id,oldParent=f.parent,newParent=f.parent,
+        val siblingsByParent = changes.map { it.file.parent }.distinct().associateWith { parent ->
+            attempt { directory(parent).values.toList() }.getOrDefault(emptyList())
+        }
+        val orderedChanges = FolderPlanner.prepareExecution(changes, siblingsByParent, ignoreConflicts = r.conflict == Conflict.IGNORE)
+        for (change in orderedChanges) {
+            val f = change.file
+            val row = ChangeEntity(batch=b.id,fileId=f.id,oldParent=f.parent,newParent=f.parent,
                 oldName=f.name,newName=change.target,itemType="FOLDER")
-            runOne(row)
+            if (change.target == f.name) runOne(row.copy(status="SKIPPED",error="Unchanged"))
+            else runOne(row, ignore = r.conflict == Conflict.IGNORE)
         }
         return finish(b)
     }

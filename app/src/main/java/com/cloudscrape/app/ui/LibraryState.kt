@@ -22,7 +22,7 @@ data class RestoreOffer(val count:Int,val cloud:Boolean,val rebound:Boolean)
 
 internal fun State.rebuild(next:List<Plan>,rule:Rules=rules,reset:Boolean=false): State {
     val previous=if (reset) emptyMap() else folders.associateBy { it.file.id }
-    val proposed=FolderPlanner.build(next,rule)
+    val proposed=FolderPlanner.build(next,rule,files)
     val selected=mutableSetOf<String>()
     val list=proposed.map { item ->
         val old=previous[item.file.id]

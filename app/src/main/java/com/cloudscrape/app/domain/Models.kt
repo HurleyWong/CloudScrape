@@ -1,12 +1,11 @@
 package com.cloudscrape.app.domain
 
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.Transient
 
 @Serializable
 data class CloudFile(val id: String, val parent: String, val name: String, val folder: Boolean = false, val size: Long = 0,
-    @Transient val createdAt: Long? = null,
-    @Transient val updatedAt: Long? = null
+    val createdAt: Long? = null,
+    val updatedAt: Long? = null
 ) {
     // The list and metadata endpoints need not supply identical optional timestamps.
     fun sameSourceAs(other: CloudFile) = id == other.id && parent == other.parent &&

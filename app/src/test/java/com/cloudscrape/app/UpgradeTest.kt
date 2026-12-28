@@ -146,6 +146,79 @@ class UpgradeTest {
         assertTrue(FolderPlanner.build(mixed,rules).all { it.review && !it.ready })
     }
 
+    @Test fun collidingFoldersUseStrictChronologicalSuffixes() {
+        val root = CloudFile("root", "", "/", true)
+        val show = Show(1, "Dark", "Dark", 2017, false)
+        val rules = Rules(renameFolders = true)
+        fun planFor(folder: CloudFile, fileId: String, fileTime: Long? = null): Plan {
+            val video = CloudFile(fileId, folder.id, "Dark.2017.mkv", createdAt = fileTime, updatedAt = fileTime)
+            val src = Source(video, Parsed("Dark", "mkv", 2017), lineage = listOf(root, folder))
+            return Plan(src, show, null, Match.EXACT, "Dark.2017.mkv")
+        }
+
+        // 1. Out-of-order inputs still strictly assign -1 to earliest createdAt, -2 to second, -3 to latest.
+        val late = CloudFile("d3", "root", "Dark.Remux", true, createdAt = 3000L, updatedAt = 3000L)
+        val early = CloudFile("d1", "root", "Dark.1080p", true, createdAt = 1000L, updatedAt = 5000L)
+        val mid = CloudFile("d2", "root", "Dark.4K", true, createdAt = 2000L, updatedAt = 2000L)
+        val tasks = FolderPlanner.build(listOf(planFor(late, "f3"), planFor(early, "f1"), planFor(mid, "f2")), rules)
+        assertEquals(listOf("d1", "d2", "d3"), tasks.map { it.file.id })
+        assertEquals(listOf("Dark (2017)-1", "Dark (2017)-2", "Dark (2017)-3"), tasks.map { it.target })
+
+        // 2. Fallback to updatedAt and earliest child file time when createdAt is null.
+        val noCreatedLater = CloudFile("u2", "root", "CopyA", true, createdAt = null, updatedAt = 9000L)
+        val noCreatedEarlier = CloudFile("u1", "root", "CopyB", true, createdAt = null, updatedAt = 4000L)
+        val byUpdated = FolderPlanner.build(listOf(planFor(noCreatedLater, "fu2"), planFor(noCreatedEarlier, "fu1")), rules)
+        assertEquals(listOf("u1", "u2"), byUpdated.map { it.file.id })
+        assertEquals(listOf("Dark (2017)-1", "Dark (2017)-2"), byUpdated.map { it.target })
+
+        val noFolderTimeLater = CloudFile("c2", "root", "FolderA", true)
+        val noFolderTimeEarlier = CloudFile("c1", "root", "FolderB", true)
+        val byChildTime = FolderPlanner.build(listOf(planFor(noFolderTimeLater, "fc2", 8000L), planFor(noFolderTimeEarlier, "fc1", 2000L)), rules)
+        assertEquals(listOf("c1", "c2"), byChildTime.map { it.file.id })
+        assertEquals(listOf("Dark (2017)-1", "Dark (2017)-2"), byChildTime.map { it.target })
+
+        // 3. Existing folder already named "Dark (2017)" scanned with newer duplicate gets -1 and -2.
+        val existingExact = CloudFile("e1", "root", "Dark (2017)", true, createdAt = 1000L)
+        val newDup = CloudFile("e2", "root", "Dark.HDR", true, createdAt = 2000L)
+        val withExact = FolderPlanner.build(listOf(planFor(newDup, "fe2"), planFor(existingExact, "fe1")), rules)
+        assertEquals(listOf("e1", "e2"), withExact.map { it.file.id })
+        assertEquals(listOf("Dark (2017)-1", "Dark (2017)-2"), withExact.map { it.target })
+
+        // 4. Existing folder already named "Dark (2017)-1" stays unchanged while newer folder gets -2.
+        val alreadyOne = CloudFile("a1", "root", "Dark (2017)-1", true, createdAt = 1000L)
+        val secondDup = CloudFile("a2", "root", "Dark.4K", true, createdAt = 2000L)
+        val keepOne = FolderPlanner.build(listOf(planFor(secondDup, "fa2"), planFor(alreadyOne, "fa1")), rules)
+        assertEquals(listOf("a2"), keepOne.map { it.file.id })
+        assertEquals(listOf("Dark (2017)-2"), keepOne.map { it.target })
+
+        // 5. Unselected existing sibling series in same parent skips occupied indices cleanly.
+        val unselected1 = CloudFile("s1", "root", "Dark (2017)-1", true, createdAt = 1000L)
+        val unselected2 = CloudFile("s2", "root", "Dark (2017)-2", true, createdAt = 2000L)
+        val thirdOnly = CloudFile("s3", "root", "Dark.DV", true, createdAt = 3000L)
+        val nextSeries = FolderPlanner.build(listOf(planFor(thirdOnly, "fs3")), rules, listOf(unselected1, unselected2, thirdOnly))
+        assertEquals(listOf("Dark (2017)-3"), nextSeries.map { it.target })
+
+        // 6. Different parent folders do NOT receive conflict suffixes.
+        val parentA = CloudFile("pA", "root", "A", true)
+        val parentB = CloudFile("pB", "root", "B", true)
+        val childA = CloudFile("x1", "pA", "OldA", true, createdAt = 1000L)
+        val childB = CloudFile("x2", "pB", "OldB", true, createdAt = 2000L)
+        val p1 = Plan(Source(CloudFile("fx1", "x1", "Dark.mkv"), Parsed("Dark", "mkv", 2017), lineage = listOf(root, parentA, childA)), show, null, Match.EXACT, "Dark.mkv")
+        val p2 = Plan(Source(CloudFile("fx2", "x2", "Dark.mkv"), Parsed("Dark", "mkv", 2017), lineage = listOf(root, parentB, childB)), show, null, Match.EXACT, "Dark.mkv")
+        val separateParents = FolderPlanner.build(listOf(p1, p2), rules)
+        assertEquals(listOf("Dark (2017)", "Dark (2017)"), separateParents.map { it.target })
+    }
+
+    @Test fun cloudFileTimestampsSurviveJsonSerialization() {
+        val original = CloudFile("id1", "root", "Folder", true, 0L, createdAt = 1700000000000L, updatedAt = 1700000500000L)
+        val encoded = codec.encodeToString(original)
+        assertEquals(original, codec.decodeFromString<CloudFile>(encoded))
+        // Legacy JSON without timestamp fields still decodes cleanly with nulls.
+        val legacy = codec.decodeFromString<CloudFile>("""{"id":"id1","parent":"root","name":"Folder","folder":true,"size":0}""")
+        assertNull(legacy.createdAt)
+        assertNull(legacy.updatedAt)
+    }
+
     @Test fun noCredentialsInPortableHistoryAndBadInputRejected() {
         val row=ChangeEntity(batch="b",fileId="x",oldParent="root",newParent="root",
             oldName="A",newName="B",itemType="FOLDER",status="DONE")

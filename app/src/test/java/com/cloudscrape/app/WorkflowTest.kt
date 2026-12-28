@@ -124,6 +124,62 @@ class WorkflowTest {
         assertEquals(listOf("movies","sub","f1"),trace)
     }
 
+    @Test fun collidingFolderRenamesResolveChronologicallyAndUndoCleanly()=runBlocking {
+        val d2Id = drive.createFolder("root", "Avatar.4K")
+        val d1Id = drive.createFolder("root", "Avatar.1080p")
+        // Explicitly give d1 an earlier timestamp than d2, and pass d2 before d1 to verify strict chronological order.
+        val d1 = drive.get(d1Id).copy(createdAt = 1000L, updatedAt = 1000L)
+        val d2 = drive.get(d2Id).copy(createdAt = 2000L, updatedAt = 2000L)
+        val tasks = listOf(
+            FolderPlan(d2, "阿凡达 (2009)", 1, setOf("f2")),
+            FolderPlan(d1, "阿凡达 (2009)", 1, setOf("f1"))
+        )
+        val batch = runner().execute("root", "/", emptyList(), rules.copy(renameFiles = false, renameFolders = true), tasks)
+        assertEquals("DONE", batch.status)
+        assertEquals(0, batch.failed)
+        assertEquals(2, batch.changed)
+        assertEquals("阿凡达 (2009)-1", drive.get(d1Id).name)
+        assertEquals("阿凡达 (2009)-2", drive.get(d2Id).name)
+
+        // Add a third folder targeting the same name while -1 and -2 already exist unselected on the drive.
+        val d3Id = drive.createFolder("root", "Avatar.Remux")
+        val d3 = drive.get(d3Id).copy(createdAt = 3000L, updatedAt = 3000L)
+        val batch2 = runner().execute("root", "/", emptyList(), rules.copy(renameFiles = false, renameFolders = true),
+            listOf(FolderPlan(d3, "阿凡达 (2009)", 1, setOf("f3"))))
+        assertEquals("DONE", batch2.status)
+        assertEquals("阿凡达 (2009)-3", drive.get(d3Id).name)
+
+        // Undo restores all folders cleanly without conflicts.
+        assertEquals("UNDONE", runner().restoreOrRetry(batch2).status)
+        assertEquals("Avatar.Remux", drive.get(d3Id).name)
+        assertEquals("UNDONE", runner().restoreOrRetry(batch).status)
+        assertEquals("Avatar.1080p", drive.get(d1Id).name)
+        assertEquals("Avatar.4K", drive.get(d2Id).name)
+    }
+
+    @Test fun chainedFolderRenamesOrderWithoutTransientConflict()=runBlocking {
+        // Folder A is currently "Film (2024)" (earlier), Folder B is currently "Film (2024)-1" (later).
+        // When both rename to "Film (2024)-1" and "Film (2024)-2", B must execute before A so "Film (2024)-1" is vacated first.
+        val aId = drive.createFolder("root", "Film (2024)")
+        val bId = drive.createFolder("root", "Film (2024)-1")
+        val a = drive.get(aId).copy(createdAt = 1000L)
+        val b = drive.get(bId).copy(createdAt = 2000L)
+        val tasks = listOf(
+            FolderPlan(a, "Film (2024)-1", 1, setOf("fa")),
+            FolderPlan(b, "Film (2024)-2", 1, setOf("fb"))
+        )
+        val batch = runner().execute("root", "/", emptyList(), rules.copy(renameFiles = false, renameFolders = true), tasks)
+        assertEquals("DONE", batch.status)
+        assertEquals(0, batch.failed)
+        assertEquals("Film (2024)-1", drive.get(aId).name)
+        assertEquals("Film (2024)-2", drive.get(bId).name)
+
+        // Reversed undo executes A ("Film (2024)-1" -> "Film (2024)") before B ("Film (2024)-2" -> "Film (2024)-1").
+        assertEquals("UNDONE", runner().restoreOrRetry(batch).status)
+        assertEquals("Film (2024)", drive.get(aId).name)
+        assertEquals("Film (2024)-1", drive.get(bId).name)
+    }
+
     @Test fun folderOnlyAndManualRenameCanUndo()=runBlocking {
         val file=drive.get("f1")
         val dir=drive.get("movies")
