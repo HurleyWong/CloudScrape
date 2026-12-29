@@ -2,31 +2,39 @@
 package com.cloudscrape.app.ui
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -209,7 +217,7 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
         val tabs = listOf(stringResource(R.string.label_drive),stringResource(R.string.label_identify),stringResource(R.string.label_history),stringResource(R.string.label_settings))
         val titles = listOf(stringResource(R.string.label_my_drive),stringResource(R.string.label_preview),stringResource(R.string.label_history_2),stringResource(R.string.label_settings))
         val icons = listOf(Icons.Outlined.Cloud,Icons.Outlined.CenterFocusStrong,Icons.Outlined.History,Icons.Outlined.Settings)
-        val activeIcons = listOf(Icons.Filled.Cloud,Icons.Filled.CenterFocusStrong,Icons.Filled.History,Icons.Filled.Settings)
+        val activeIcons = listOf(Icons.Rounded.Cloud,Icons.Rounded.CenterFocusStrong,Icons.Rounded.History,Icons.Rounded.Settings)
         var showSources by rememberSaveable { mutableStateOf(false) }
         fun go(i: Int) = nav.navigate(i.toString()) {
             popUpTo("0") { saveState=true }
@@ -262,33 +270,15 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
                 else Spacer(Modifier.width(CloudSpace.sm))
             }
         },bottomBar={
-            if (!guide && !detail) Column(Modifier.background(cloud.navigation)) {
-                Hairline()
-                NavigationBar(containerColor=cloud.navigation,tonalElevation=CloudSize.surfaceElevation) {
-                    tabs.forEachIndexed { i, label ->
-                        val selected = i == tab
-                        NavigationBarItem(
-                            selected = selected, onClick = { go(i) },
-                            icon = {
-                                BadgedBox(badge = {
-                                    if (i == 1 && s.plans.isNotEmpty()) {
-                                        Badge(containerColor = blue, contentColor = cloud.onBrand) {
-                                            Text(s.plans.size.coerceAtMost(99).toString())
-                                        }
-                                    }
-                                }) {
-                                    Icon(if (selected) activeIcons[i] else icons[i], null, Modifier.size(CloudSize.navIcon))
-                                }
-                            },
-                            label = { Text(label, style = CloudType.navigation) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = cloud.text, selectedTextColor = cloud.text,
-                                unselectedIconColor = muted, unselectedTextColor = muted,
-                                indicatorColor = cloud.inset,
-                            )
-                        )
-                    }
-                }
+            if (!guide && !detail) {
+                CloudFloatingDock(
+                    tabs = tabs,
+                    icons = icons,
+                    activeIcons = activeIcons,
+                    selectedTab = tab,
+                    identifyBadgeCount = s.plans.size,
+                    onSelect = ::go
+                )
             }
         }) { pad ->
             BoxWithConstraints(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).imePadding()) {
@@ -362,6 +352,123 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
             openAccounts = { showSources = false; nav.navigate(SettingsPage.ACCOUNT.route) { launchSingleTop = true } },
             dismiss = { showSources = false }
         )
+    }
+}
+
+/**
+ * 参照 LiveRecord 悬浮胶囊底部导航栏：
+ * - 底部柔光渐变托底 + 居中定宽悬浮胶囊（宽屏/折叠屏上限 428dp，手机自适应左右 16dp）
+ * - 纯绘制层弹簧滑块（60dp 胶囊高度、4dp 内边距、0.8dp 微描边），切换流畅无重排抖动
+ */
+@Composable
+private fun CloudFloatingDock(
+    tabs: List<String>,
+    icons: List<ImageVector>,
+    activeIcons: List<ImageVector>,
+    selectedTab: Int,
+    identifyBadgeCount: Int,
+    onSelect: (Int) -> Unit,
+) {
+    val dark = cloud.surface.luminance() < 0.4f
+    val capsuleShadow = if (dark) Color.Black.copy(alpha = 0.42f) else Color.Black.copy(alpha = 0.10f)
+    val capsuleBorder = if (dark) Color(0xFF2C2C32) else Color(0xFFE4E4E8)
+    val pillFill = cloud.elevated
+    val pillBorder = cloud.cardBorder
+    val activeSlot by animateFloatAsState(
+        targetValue = selectedTab.toFloat(),
+        animationSpec = spring(dampingRatio = 0.86f, stiffness = 500f),
+        label = "dockTab"
+    )
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Transparent, cloud.background.copy(alpha = 0.96f))))
+            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)))
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier
+                .widthIn(max = 428.dp)
+                .fillMaxWidth()
+                .height(60.dp)
+                .shadow(6.dp, CircleShape, ambientColor = capsuleShadow, spotColor = capsuleShadow)
+                .background(cloud.surface.copy(alpha = 0.98f), CircleShape)
+                .border(1.dp, capsuleBorder, CircleShape)
+                .padding(4.dp)
+        ) {
+            Row(
+                Modifier.fillMaxSize().drawBehind {
+                    val segW = size.width / tabs.size.toFloat()
+                    val left = segW * activeSlot
+                    val r = size.height / 2f
+                    drawRoundRect(pillFill, Offset(left, 0f), Size(segW, size.height), CornerRadius(r, r))
+                    drawRoundRect(
+                        pillBorder,
+                        Offset(left, 0f),
+                        Size(segW, size.height),
+                        CornerRadius(r, r),
+                        style = Stroke(0.8.dp.toPx())
+                    )
+                }
+            ) {
+                tabs.forEachIndexed { i, label ->
+                    val selected = i == selectedTab
+                    val tint by animateColorAsState(
+                        if (selected) cloud.text else muted,
+                        tween(CloudMotion.colorMillis),
+                        label = "dockTint"
+                    )
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .selectable(selected = selected, role = Role.Tab) { onSelect(i) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                if (selected) activeIcons[i] else icons[i],
+                                contentDescription = null,
+                                modifier = Modifier.size(21.dp),
+                                tint = tint
+                            )
+                            if (i == 1 && identifyBadgeCount > 0) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 10.dp, y = (-4).dp)
+                                        .defaultMinSize(minWidth = 15.dp, minHeight = 15.dp)
+                                        .background(blue, CircleShape)
+                                        .padding(horizontal = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = identifyBadgeCount.coerceAtMost(99).toString(),
+                                        color = cloud.onBrand,
+                                        fontSize = 9.5.sp,
+                                        lineHeight = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = label,
+                            color = tint,
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -163,7 +163,7 @@ internal fun Choice(
 @Composable
 internal fun ActionTray(content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxWidth().padding(vertical = CloudSpace.sm)
+        Modifier.fillMaxWidth().padding(top = CloudSpace.sm, bottom = CloudSpace.xs)
             .clip(CloudShape.card)
             .background(cloud.actionBar)
             .border(CloudSize.cardBorder, cloud.cardBorder, CloudShape.card)

@@ -45,7 +45,7 @@ internal data class CloudColors(
 ) {
     val card get() = surface
     val dialog get() = surface
-    val navigation get() = surface
+    val navigation get() = background
     val actionBar get() = surface
     val selected get() = brand.container
     val activeIcon get() = brand.accent
