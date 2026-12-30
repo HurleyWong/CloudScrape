@@ -117,6 +117,9 @@ internal fun SettingsScreen(
                             Text(stringResource(if (testing) R.string.tmdb_testing else R.string.tmdb_test))
                         }
                         editor.result.value?.let { check ->
+                            LaunchedEffect(check, k.tmdb) {
+                                if (check == TmdbCheck.OK) vm.persistVerifiedTmdb(k.tmdb)
+                            }
                             val result = when(check) {
                                 TmdbCheck.OK -> if (k.tmdb == s.keys.tmdb) R.string.tmdb_ready else R.string.tmdb_unsaved
                                 TmdbCheck.INVALID -> R.string.tmdb_invalid
@@ -307,8 +310,8 @@ internal fun SettingsScreen(
         }
         if (page.editable) Box(Modifier.widthIn(max = 620.dp).fillMaxWidth().padding(horizontal = CloudSpace.pageHorizontal)) {
             ActionTray {
-                Action(stringResource(R.string.label_save_settings), Icons.Outlined.Done, !s.busy && dirty) {
-                    if (s.plans.isNotEmpty()) confirm = true else vm.save(r,k)
+                Action(stringResource(R.string.label_save_settings), Icons.Outlined.Done, s.loaded && !s.busy && dirty) {
+                    if (s.plans.isNotEmpty()) confirm = true else vm.save(r,k,page)
                 }
             }
         }
@@ -319,7 +322,7 @@ internal fun SettingsScreen(
         confirmButton = { TextButton(onClick = { discard = false; back() }) {
             Text(stringResource(R.string.settings_discard), color = cloud.danger.ink)
         } })
-    if (confirm) Confirm(stringResource(R.string.label_save_and_clear_preview),stringResource(R.string.label_rescan_to_use_these_rules),{ confirm=false }) { vm.save(r,k) }
+    if (confirm) Confirm(stringResource(R.string.label_save_and_clear_preview),stringResource(R.string.label_rescan_to_use_these_rules),{ confirm=false }) { vm.save(r,k,page) }
     forget?.let { a -> Confirm(stringResource(R.string.label_remove_local_credentials),if (a.isOpenList) stringResource(R.string.ol_revoke) else a.nickname,{ forget=null }) { vm.remove(a) } }
 }
 

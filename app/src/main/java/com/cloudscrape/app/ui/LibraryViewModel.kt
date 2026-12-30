@@ -53,7 +53,7 @@ data class State(
     } == true
 }
 class LibraryViewModel(app: Application) : AndroidViewModel(app) {
-    private val vault by lazy { Vault(app) }
+    private val vault by lazy { Vault.shared(app) }
     private val database by lazy { LibraryDatabase.open(app) }
     private val dao by lazy { database.dao() }
     private val resolver = app.contentResolver
@@ -511,7 +511,9 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 set { copy(error=e.reason()) }
             }
             finally {
-                val latest = withContext(NonCancellable + Dispatchers.IO) { vault.accounts() }
+                val latest = withContext(NonCancellable + Dispatchers.IO) {
+                    runCatching { vault.accounts() }.getOrElse { s.accounts }
+                }
                 set { copy(busy=false,progress=null,accounts=latest) }
             }
         }
@@ -519,11 +521,11 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     init {
         job {
             val (r, accounts, keys, savedSort, activeKey) = withContext(Dispatchers.IO) {
-                val rules = dao.rules()?.let { codec.decodeFromString<Rules>(it.json) } ?: Rules()
-                val accs = vault.accounts()
-                val ks = vault.keys()
-                val sort = sortPreferences.read()
-                val currentKey = vault.read("active")
+                val rules = runCatching { dao.rules()?.let { codec.decodeFromString<Rules>(it.json) } }.getOrNull() ?: Rules()
+                val ks = runCatching { vault.keys() }.getOrDefault(Keys())
+                val accs = runCatching { vault.accounts() }.getOrDefault(emptyList())
+                val sort = runCatching { sortPreferences.read() }.getOrDefault(SortOption())
+                val currentKey = runCatching { vault.read("active") }.getOrDefault("")
                 StartupSnapshot(rules, accs, ks, sort, currentKey)
             }
             set { copy(loaded=true,rules=r,keys=keys,accounts=accounts,sort=savedSort) }
@@ -775,15 +777,44 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         val fav = dao.favorites(id)
         set { copy(favorites=fav) }
     }
-    fun save(r: Rules, keys: Keys) = job {
+    internal fun save(r: Rules, keys: Keys, page: SettingsPage? = null) = job {
         require(listOf(r.movie,r.series,r.special).all(Naming::valid)) { "Template · {title} … .{ext}" }
         require(FolderPlanner.valid(r.movieFolder) && FolderPlanner.valid(r.seriesFolder) &&
             FolderPlanner.valid(r.seasonFolder,true)) { "文件夹模板无效 · Invalid folder template" }
-        if (r.aiAuto) require(keys.ai.isNotBlank() && keys.endpoint.toHttpUrl().isHttps) { "AI Key / HTTPS" }
-        vault.put("keys",codec.encodeToString(keys))
-        dao.save(RuleEntity(json=codec.encodeToString(r)))
-        set { clearPreview().copy(rules=r,keys=keys,notice=R.string.settings_saved) }
+        val mergedKeys = withContext(Dispatchers.IO) {
+            val persisted = vault.keys()
+            mergeKeysForPage(page, persisted, keys)
+        }
+        if (r.aiAuto) require(mergedKeys.ai.isNotBlank() && mergedKeys.endpoint.toHttpUrl().isHttps) { "AI Key / HTTPS" }
+        withContext(Dispatchers.IO) {
+            if (page == null || page == SettingsPage.TMDB || page == SettingsPage.AI) {
+                vault.saveKeys(mergedKeys)
+            }
+            dao.save(RuleEntity(json=codec.encodeToString(r)))
+        }
+        set { clearPreview().copy(rules=r,keys=mergedKeys,notice=R.string.settings_saved) }
         catalog = TmdbCatalog(s.keys.tmdb,s.rules.language)
+    }
+
+    /** TMDB 测试连接通过且当前无待处理预览时立即落盘，防止测试成功后忘记点保存或切出后台丢失。 */
+    internal fun persistVerifiedTmdb(tmdb: String) {
+        val clean = tmdb.trim()
+        if (clean.isBlank() || !s.loaded || s.plans.isNotEmpty() || clean == s.keys.tmdb) return
+        viewModelScope.launch {
+            try {
+                val merged = withContext(Dispatchers.IO) {
+                    val updated = mergeKeysForPage(SettingsPage.TMDB, vault.keys(), s.keys.copy(tmdb = clean))
+                    vault.saveKeys(updated)
+                    updated
+                }
+                set { copy(keys = merged) }
+                catalog = TmdbCatalog(merged.tmdb, s.rules.language)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                set { copy(error = e.reason()) }
+            }
+        }
     }
     private val queue by lazy { TaskQueue(getApplication<Application>()) }
     private val target = MutableStateFlow<Int?>(null)

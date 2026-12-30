@@ -41,7 +41,7 @@ class LibraryWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     private val app = applicationContext as Application
     private val files = TaskFiles(app,id)
     private val database by lazy { LibraryDatabase.open(app) }
-    private val vault by lazy { Vault(app) }
+    private val vault by lazy { Vault.shared(app) }
     private var last = Progress(0,0,0,0,0)
     private var lastTick = 0L
 

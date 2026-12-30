@@ -4,13 +4,20 @@ import com.cloudscrape.app.data.*
 import com.cloudscrape.app.domain.CloudFile
 import com.cloudscrape.app.ui.DirectoryMemory
 import com.cloudscrape.app.ui.ScrollPosition
+import com.cloudscrape.app.ui.SettingsPage
+import com.cloudscrape.app.ui.mergeKeysForPage
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.security.GeneralSecurityException
 
 class ExperienceTest {
+    @get:Rule val temp = TemporaryFolder()
     private val files = List(350) { CloudFile("item-$it", "root", "Movie $it.mkv") }
     private val mark = ScrollPosition(228, 41, 2, "item-226")
 
@@ -108,5 +115,80 @@ class ExperienceTest {
         assertTrue(summaries[0].canUndo)
         assertFalse(summaries[1].canUndo)
         assertTrue(summaries[1].lines.isEmpty())
+    }
+
+    @Test fun atomicKeysFileRoundTripsAndRejectsCorruption() {
+        val file = File(temp.root, "nested/api_keys.v1")
+        val saved = Keys(tmdb = "tmdb-secret-key", endpoint = "https://api.deepseek.com/v1/", ai = "sk-ai", model = "deepseek-chat")
+        AtomicKeysFile.write(file, saved)
+        assertEquals(saved, AtomicKeysFile.read(file))
+
+        // Corrupt a byte in payload and verify checksum rejects corrupted content cleanly.
+        val raw = file.readBytes()
+        raw[raw.lastIndex - 2] = (raw[raw.lastIndex - 2].toInt() xor 0x0F).toByte()
+        file.writeBytes(raw)
+        assertNull(AtomicKeysFile.read(file))
+    }
+
+    @Test fun resilientKeysStoreMigratesRecoversFromKeystoreFailureAndSupportsClear() {
+        var primary: Keys? = null
+        var primaryBroken = false
+        var backup: Keys? = null
+        var legacy: Keys? = Keys(tmdb = "legacy-tmdb-key", ai = "legacy-ai")
+
+        val store = ResilientKeysStore(
+            readPrimary = { if (primaryBroken) throw GeneralSecurityException("Keystore invalidated") else primary },
+            writePrimary = { if (primaryBroken) throw GeneralSecurityException("Keystore unavailable") else { primary = it; true } },
+            readBackup = { backup },
+            writeBackup = { backup = it },
+            readLegacy = { legacy },
+            writeLegacy = { legacy = it },
+        )
+
+        // 1. First load migrates existing legacy key into primary + backup.
+        val migrated = store.load()
+        assertEquals("legacy-tmdb-key", migrated.tmdb)
+        assertEquals(migrated, primary)
+        assertEquals(migrated, backup)
+
+        // 2. If Android Keystore fails and legacy is wiped, backup seamlessly recovers key.
+        primaryBroken = true
+        legacy = null
+        assertEquals("legacy-tmdb-key", store.load().tmdb)
+
+        // 3. When Keystore works again, load self-heals primary from backup.
+        primaryBroken = false
+        primary = null
+        assertEquals("legacy-tmdb-key", store.load().tmdb)
+        assertEquals("legacy-tmdb-key", primary?.tmdb)
+
+        // 4. Explicit save with empty tmdb updates all tiers and does not resurrect old key.
+        store.save(Keys(tmdb = "", ai = "legacy-ai"))
+        assertEquals("", store.load().tmdb)
+        assertEquals("", primary?.tmdb)
+        assertEquals("", backup?.tmdb)
+    }
+
+    @Test fun pageScopedKeyMergeNeverClobbersTmdbFromUnrelatedPages() {
+        val persisted = Keys(tmdb = "my-tmdb", endpoint = "https://api.openai.com/v1/", ai = "my-ai", model = "gpt-4o-mini")
+        val staleEmpty = Keys()
+
+        // Saving Organize or Naming Templates with stale empty Keys must never wipe tmdb or ai.
+        assertEquals(persisted, mergeKeysForPage(SettingsPage.ORGANIZE, persisted, staleEmpty))
+        assertEquals(persisted, mergeKeysForPage(SettingsPage.NAMES, persisted, staleEmpty))
+
+        // Saving AI settings must never touch tmdb.
+        val aiEdited = Keys(tmdb = "", endpoint = "https://api.deepseek.com/v1/", ai = "new-ai", model = "deepseek-chat")
+        val afterAi = mergeKeysForPage(SettingsPage.AI, persisted, aiEdited)
+        assertEquals("my-tmdb", afterAi.tmdb)
+        assertEquals("new-ai", afterAi.ai)
+        assertEquals("deepseek-chat", afterAi.model)
+
+        // Saving TMDB settings only updates tmdb and preserves AI fields.
+        val tmdbEdited = Keys(tmdb = "  new-tmdb  ", endpoint = "", ai = "", model = "")
+        val afterTmdb = mergeKeysForPage(SettingsPage.TMDB, afterAi, tmdbEdited)
+        assertEquals("new-tmdb", afterTmdb.tmdb)
+        assertEquals("new-ai", afterTmdb.ai)
+        assertEquals("https://api.deepseek.com/v1/", afterTmdb.endpoint)
     }
 }

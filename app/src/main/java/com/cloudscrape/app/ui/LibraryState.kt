@@ -35,4 +35,15 @@ internal fun State.rebuild(next:List<Plan>,rule:Rules=rules,reset:Boolean=false)
     return copy(plans=next,rules=rule,folders=list,folderChecks=selected)
 }
 
+internal fun mergeKeysForPage(page: SettingsPage?, persisted: Keys, edited: Keys): Keys = when (page) {
+    SettingsPage.TMDB -> persisted.copy(tmdb = edited.tmdb.trim())
+    SettingsPage.AI -> persisted.copy(
+        endpoint = edited.endpoint.trim(),
+        ai = edited.ai.trim(),
+        model = edited.model.trim(),
+    )
+    SettingsPage.NAMES, SettingsPage.ORGANIZE -> persisted
+    else -> edited
+}
+
 internal fun State.clearPreview()=copy(plans=emptyList(),checked=emptySet(),folders=emptyList(),folderChecks=emptySet())

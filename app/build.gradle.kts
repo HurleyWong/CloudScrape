@@ -14,9 +14,9 @@ android {
         applicationId = "com.cloudscrape.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 16
+        versionCode = 17
         testInstrumentationRunner = "com.cloudscrape.verify.BridgeCheck"
-        versionName = "1.9.3"
+        versionName = "1.9.4"
         ndk {
             abiFilters += "arm64-v8a"
         }
