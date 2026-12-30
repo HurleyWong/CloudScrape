@@ -4,11 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
-import android.os.Build
 import android.net.ConnectivityManager
+import android.os.Build
+import android.os.SystemClock
 import android.system.ErrnoException
 import android.system.OsConstants
-import android.os.SystemClock
 import androidx.core.content.FileProvider
 import androidx.work.*
 import com.cloudscrape.app.BuildConfig
@@ -49,6 +49,8 @@ internal class UpdateFiles(private val app: Context) {
     private val metadata = File(root, "release.json")
     fun part(r: Release) = File(root, "${r.digest}.apk")
     fun apk(r: Release) = File(ready, "${r.digest}.apk")
+    fun downloadedBytes(r: Release): Long = downloadedBytesFor(part(r), r)
+
     fun cached(): Release? = runCatching {
         Json.decodeFromString<Release>(metadata.readText()).takeIf { it.newerThan(BuildConfig.VERSION_NAME) }
     }.getOrNull()
@@ -68,8 +70,10 @@ internal class UpdateFiles(private val app: Context) {
             tmp.writeText(Json.encodeToString(r))
             if (!tmp.renameTo(metadata)) throw IOException()
         } else metadata.delete()
-        for (dir in listOf(root, ready)) dir.listFiles()?.filter {
-            it.extension == "apk" && it.nameWithoutExtension != r?.digest
+        val keepPrefix = r?.digest?.let { "$it.apk" }
+        for (dir in listOf(root, ready)) dir.listFiles()?.filter { file ->
+            file.isFile && (file.extension == "apk" || file.extension == "chunks" || file.extension == "tmp") &&
+                (keepPrefix == null || !file.name.startsWith(keepPrefix))
         }?.forEach { it.delete() }
     }
 
@@ -147,45 +151,80 @@ class UpdateWorker(context: Context, parameters: WorkerParameters) : CoroutineWo
         if (files.apk(r).exists()) return Result.success()
         val part = files.part(r)
         val network = applicationContext.getSystemService(ConnectivityManager::class.java)
-        if (part.length() < r.size && network.activeNetwork == null) return Result.retry()
-        val sources = if (inputData.getBoolean("mirror", false)) listOf(MIRROR + r.url, r.url) else listOf(r.url)
+        val initialDone = files.downloadedBytes(r)
+        if (initialDone < r.size && network.activeNetwork == null) return Result.retry()
+
+        val mirror = inputData.getBoolean("mirror", true)
+        val sources = downloadSources(r, mirror)
         val started = SystemClock.elapsedRealtime()
         var last = 0L
-        for ((index, url) in sources.withIndex()) {
+
+        suspend fun runAttempt(attemptSources: List<DownloadSource>): Result? {
             currentCoroutineContext().ensureActive()
-            try {
-                Transfer().fetch(r, part, url) { done ->
-                    val now = SystemClock.elapsedRealtime()
-                    if (now - last >= 400 || done == r.size) {
-                        setProgress(workDataOf("bytes" to done, "mirror" to (url != r.url)))
-                        last = now
-                    }
-                    // Yield before the regular WorkManager execution limit, retaining the partial APK.
-                    if (now - started > 420_000 && done < r.size) throw SliceFinished()
-                }
+            return try {
+                Transfer().fetchAccelerated(
+                    release = r,
+                    part = part,
+                    sources = attemptSources,
+                    requireZipMagic = true,
+                    onProbing = {
+                        setProgress(
+                            workDataOf(
+                                "bytes" to files.downloadedBytes(r),
+                                "speed" to 0L,
+                                "mirror" to mirror,
+                                "probing" to true,
+                                "source" to "",
+                                "streams" to 0,
+                            )
+                        )
+                    },
+                    onProgress = { info ->
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - last >= 350 || info.bytesDone == r.size) {
+                            setProgress(
+                                workDataOf(
+                                    "bytes" to info.bytesDone,
+                                    "speed" to info.bytesPerSec,
+                                    "mirror" to info.usingMirror,
+                                    "probing" to false,
+                                    "source" to info.sourceLabel,
+                                    "streams" to info.activeStreams,
+                                )
+                            )
+                            last = now
+                        }
+                        // Yield before the regular WorkManager execution limit, retaining completed chunks.
+                        if (now - started > 420_000 && info.bytesDone < r.size) throw SliceFinished()
+                    },
+                )
                 currentCoroutineContext().ensureActive()
                 files.verifyPackage(r, part)
                 if (!part.renameTo(files.apk(r))) throw IOException()
-                return Result.success()
-            } catch (e: SliceFinished) {
-                return Result.retry()
+                Result.success()
+            } catch (_: SliceFinished) {
+                Result.retry()
             } catch (e: IntegrityError) {
-                part.delete()
+                clearPartialFiles(part)
                 val retryable = e.reason == IntegrityReason.HASH || e.reason == IntegrityReason.ARCHIVE
-                if (!retryable || index == sources.lastIndex) {
-                    return Result.failure(workDataOf("error" to e.reason.code))
-                }
+                if (!retryable) Result.failure(workDataOf("error" to e.reason.code)) else null
             } catch (e: IOException) {
                 currentCoroutineContext().ensureActive()
                 if (generateSequence<Throwable>(e) { it.cause }.any {
                         it is ErrnoException && it.errno == OsConstants.ENOSPC
                     }) return Result.failure(workDataOf("error" to "space"))
                 if (network.activeNetwork == null) return Result.retry()
-                if (index == sources.lastIndex && runAttemptCount >= 4)
-                    return Result.failure(workDataOf("error" to "network"))
+                null
             }
         }
-        return Result.retry()
+
+        // 第 1 轮：完整源池并发测速 + 多线程分片下载；若镜像校验失败则回退一次纯直连。
+        runAttempt(sources)?.let { return it }
+        if (mirror) {
+            val directOnly = listOf(DownloadSource(r.url, "GitHub", isMirror = false))
+            runAttempt(directOnly)?.let { return it }
+        }
+        return if (runAttemptCount >= 4) Result.failure(workDataOf("error" to "network")) else Result.retry()
     }
 
     private class SliceFinished : Exception()

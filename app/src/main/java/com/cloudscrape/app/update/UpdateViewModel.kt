@@ -17,15 +17,19 @@ import java.io.IOException
 internal data class UpdateState(
     val release: Release? = null,
     val checking: Boolean = true,
-    val mirror: Boolean = false,
+    val mirror: Boolean = true,
     val running: Boolean = false,
     val waiting: Boolean = false,
+    val probing: Boolean = false,
     val bytes: Long = 0,
+    val speedBytesPerSec: Long = 0,
+    val activeStreams: Int = 0,
+    val sourceLabel: String = "",
     val ready: Boolean = false,
     val installing: Boolean = false,
     val autoInstall: Boolean = false,
     val error: Int? = null,
-    val usingMirror: Boolean = false,
+    val usingMirror: Boolean = true,
 ) {
     val shouldAutoLaunchInstaller: Boolean
         get() = ready && autoInstall && !installing && !checking
@@ -38,7 +42,7 @@ internal class UpdateViewModel(app: Application) : AndroidViewModel(app) {
     private val work = manager.getWorkInfosForUniqueWorkFlow(UPDATE_WORK)
     private val mutable = MutableStateFlow(
         UpdateState(
-            mirror = prefs.getBoolean("updateMirror", false),
+            mirror = prefs.getBoolean("updateMirror", true),
             autoInstall = prefs.getString("autoInstallDigest", null) != null,
         )
     )
@@ -67,8 +71,9 @@ internal class UpdateViewModel(app: Application) : AndroidViewModel(app) {
         val info = list.firstOrNull { r.digest in it.tags && !it.state.isFinished }
             ?: list.firstOrNull { r.digest in it.tags }
         val active = info != null && !info.state.isFinished
-        val (ready, bytes) = withContext(Dispatchers.IO) {
-            (files.apk(r).length() == r.size) to files.part(r).length()
+        val runningNow = active && info?.state == WorkInfo.State.RUNNING
+        val (ready, diskBytes) = withContext(Dispatchers.IO) {
+            (files.apk(r).length() == r.size) to files.downloadedBytes(r)
         }
         if (r != state.value.release) return
         val failure = if (info?.state == WorkInfo.State.FAILED) when (info.outputData.getString("error")) {
@@ -81,15 +86,31 @@ internal class UpdateViewModel(app: Application) : AndroidViewModel(app) {
         } else null
         if (failure != null) setAutoInstallDigest(null)
         val pendingDigest = prefs.getString("autoInstallDigest", null)
+        val progress = info?.progress
+        val hasProgressBytes = runningNow && progress != null && progress.keyValueMap.containsKey("bytes")
+        val liveBytes = if (hasProgressBytes) {
+            progress!!.getLong("bytes", diskBytes).coerceIn(0L, r.size)
+        } else {
+            diskBytes
+        }
+        val liveSpeed = if (runningNow) progress?.getLong("speed", 0L)?.coerceAtLeast(0L) ?: 0L else 0L
+        val liveProbing = runningNow && (progress?.getBoolean("probing", false) == true)
+        val liveStreams = if (runningNow) progress?.getInt("streams", 0)?.coerceAtLeast(0) ?: 0 else 0
+        val liveSource = if (runningNow) progress?.getString("source").orEmpty() else ""
+
         mutable.update {
             val wantAuto = (it.autoInstall || pendingDigest == r.digest) && failure == null && (active || ready)
             it.copy(
                 ready = ready,
-                bytes = if (ready) r.size else bytes,
+                bytes = if (ready) r.size else liveBytes,
+                speedBytesPerSec = if (ready) 0L else liveSpeed,
+                probing = !ready && liveProbing,
+                activeStreams = if (ready) 0 else liveStreams,
+                sourceLabel = if (ready) "" else liveSource,
                 running = active,
-                waiting = active && info?.state != WorkInfo.State.RUNNING,
+                waiting = active && !runningNow,
                 autoInstall = wantAuto,
-                usingMirror = info?.progress?.getBoolean("mirror", it.mirror) ?: it.mirror,
+                usingMirror = progress?.getBoolean("mirror", it.mirror) ?: it.mirror,
                 error = if (active || ready) null else failure ?: it.error
             )
         }
@@ -98,6 +119,49 @@ internal class UpdateViewModel(app: Application) : AndroidViewModel(app) {
     fun mirror(enabled: Boolean) {
         prefs.edit { putBoolean("updateMirror", enabled) }
         mutable.update { it.copy(mirror = enabled) }
+    }
+
+    /** 下载中若正在走慢速直连，可一键切换至多节点镜像加速且完整保留已下分片。 */
+    fun switchToMirror() {
+        val s = state.value
+        val release = s.release ?: return
+        if (s.mirror || s.ready || s.checking || s.installing) return
+        prefs.edit { putBoolean("updateMirror", true) }
+        setAutoInstallDigest(release.digest)
+        mutable.update {
+            it.copy(
+                mirror = true,
+                usingMirror = true,
+                running = true,
+                waiting = true,
+                probing = true,
+                speedBytesPerSec = 0L,
+                activeStreams = 0,
+                autoInstall = true,
+                error = null,
+            )
+        }
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    manager.enqueueUniqueWork(
+                        UPDATE_WORK, ExistingWorkPolicy.REPLACE,
+                        downloadRequest(release, mirror = true)
+                    ).result.get()
+                }
+            } catch (e: Exception) {
+                setAutoInstallDigest(null)
+                mutable.update {
+                    it.copy(
+                        running = false,
+                        waiting = false,
+                        probing = false,
+                        autoInstall = false,
+                        error = R.string.up_failed,
+                    )
+                }
+            }
+        }
     }
 
     fun checkNow() {
@@ -114,7 +178,18 @@ internal class UpdateViewModel(app: Application) : AndroidViewModel(app) {
                     candidate.takeIf { it.newerThan(BuildConfig.VERSION_NAME) }
                 }
                 withContext(Dispatchers.IO) { files.retain(release) }
-                mutable.update { it.copy(release = release, bytes = 0, ready = false, autoInstall = false) }
+                mutable.update {
+                    it.copy(
+                        release = release,
+                        bytes = 0,
+                        speedBytesPerSec = 0L,
+                        probing = false,
+                        activeStreams = 0,
+                        sourceLabel = "",
+                        ready = false,
+                        autoInstall = false,
+                    )
+                }
                 display(work.first())
             } catch (e: CancellationException) {
                 throw e
@@ -137,7 +212,17 @@ internal class UpdateViewModel(app: Application) : AndroidViewModel(app) {
         val release = s.release ?: return
         if (s.running || s.checking || s.ready) return
         setAutoInstallDigest(if (autoInstall) release.digest else null)
-        mutable.update { it.copy(running = true, waiting = true, autoInstall = autoInstall, error = null) }
+        mutable.update {
+            it.copy(
+                running = true,
+                waiting = true,
+                probing = s.mirror,
+                speedBytesPerSec = 0L,
+                activeStreams = 0,
+                autoInstall = autoInstall,
+                error = null,
+            )
+        }
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -148,14 +233,22 @@ internal class UpdateViewModel(app: Application) : AndroidViewModel(app) {
                 }
             } catch (e: Exception) {
                 setAutoInstallDigest(null)
-                mutable.update { it.copy(running = false, waiting = false, autoInstall = false, error = R.string.up_failed) }
+                mutable.update {
+                    it.copy(
+                        running = false,
+                        waiting = false,
+                        probing = false,
+                        autoInstall = false,
+                        error = R.string.up_failed,
+                    )
+                }
             }
         }
     }
 
     fun pause() {
         setAutoInstallDigest(null)
-        mutable.update { it.copy(autoInstall = false) }
+        mutable.update { it.copy(autoInstall = false, speedBytesPerSec = 0L, probing = false, activeStreams = 0) }
         manager.cancelUniqueWork(UPDATE_WORK)
     }
 

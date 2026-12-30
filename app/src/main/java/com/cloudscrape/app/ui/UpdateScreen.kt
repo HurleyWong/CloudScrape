@@ -29,6 +29,14 @@ import com.cloudscrape.app.R
 import com.cloudscrape.app.ui.theme.*
 import com.cloudscrape.app.update.RELEASES
 import com.cloudscrape.app.update.UpdateViewModel
+import java.util.Locale
+
+internal fun formatTransferSpeed(bytesPerSec: Long): String = when {
+    bytesPerSec >= 1_048_576L -> String.format(Locale.US, "%.2f MB/s", bytesPerSec / 1_048_576.0)
+    bytesPerSec >= 1_024L -> String.format(Locale.US, "%.0f KB/s", bytesPerSec / 1_024.0)
+    bytesPerSec > 0L -> "$bytesPerSec B/s"
+    else -> ""
+}
 
 @Suppress("DEPRECATION")
 private fun launchPackageInstaller(context: Context, intent: Intent) {
@@ -123,7 +131,7 @@ internal fun UpdateScreen(vm: UpdateViewModel = viewModel()) {
                     tone = cloud.brand,
                     title = stringResource(R.string.up_changelog, release.version)
                 ) {
-                    Text(release.notes, style = CloudType.metadata, color = cloud.body)
+                    ReleaseNotesMarkdown(markdown = release.notes, version = release.version)
                 }
             }
             val size = release.size
@@ -141,27 +149,69 @@ internal fun UpdateScreen(vm: UpdateViewModel = viewModel()) {
                 else -> {
                     if (s.running || s.bytes > 0) {
                         val done = s.bytes.coerceIn(0L, size)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        val speedText = remember(s.speedBytesPerSec) { formatTransferSpeed(s.speedBytesPerSec) }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(CloudSpace.sm),
+                        ) {
                             Text(
                                 stringResource(R.string.up_progress, done / 1e6, size / 1e6, done * 100 / size),
                                 Modifier.weight(1f), style = CloudType.count
                             )
                             if (s.running && !s.waiting) {
-                                Pill(stringResource(if (s.usingMirror) R.string.up_proxy else R.string.up_direct))
+                                if (speedText.isNotEmpty() && !s.probing) {
+                                    Text(speedText, style = CloudType.count, color = cloud.brand.ink)
+                                }
+                                val routeBadge = when {
+                                    s.probing -> stringResource(R.string.up_probing_badge)
+                                    s.activeStreams > 1 && s.usingMirror -> stringResource(R.string.up_proxy_multi, s.activeStreams)
+                                    s.activeStreams > 1 -> stringResource(R.string.up_direct_multi, s.activeStreams)
+                                    s.usingMirror -> stringResource(R.string.up_proxy)
+                                    else -> stringResource(R.string.up_direct)
+                                }
+                                Pill(routeBadge, if (s.usingMirror) blue else cloud.meta)
                             }
                         }
-                        LinearProgressIndicator(progress = { done.toFloat() / size }, Modifier.fillMaxWidth())
+                        if (s.probing && done == 0L) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                        } else {
+                            LinearProgressIndicator(progress = { done.toFloat() / size }, Modifier.fillMaxWidth())
+                        }
                     }
                     Sub(stringResource(when {
                         s.waiting -> R.string.up_wait
+                        s.probing && s.running -> R.string.up_probing
                         s.bytes == size && s.running -> R.string.up_verify
                         else -> R.string.up_continue
                     }))
                     if (s.running) {
-                        SoftButton(vm::pause, Modifier.fillMaxWidth()) {
-                            Glyph(Icons.Outlined.Pause, cloud.text, 19)
-                            Spacer(Modifier.width(CloudSpace.xs))
-                            Text(stringResource(R.string.up_pause))
+                        if (!s.mirror) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(CloudSpace.sm),
+                            ) {
+                                SoftButton(
+                                    onClick = vm::switchToMirror,
+                                    modifier = Modifier.weight(1f),
+                                    tint = cloud.brand.ink,
+                                    background = cloud.brand.container,
+                                ) {
+                                    Glyph(Icons.Outlined.Bolt, cloud.brand.accent, 18)
+                                    Spacer(Modifier.width(CloudSpace.xs))
+                                    Text(stringResource(R.string.up_switch_mirror))
+                                }
+                                SoftButton(vm::pause, Modifier.weight(1f)) {
+                                    Glyph(Icons.Outlined.Pause, cloud.text, 19)
+                                    Spacer(Modifier.width(CloudSpace.xs))
+                                    Text(stringResource(R.string.up_pause))
+                                }
+                            }
+                        } else {
+                            SoftButton(vm::pause, Modifier.fillMaxWidth()) {
+                                Glyph(Icons.Outlined.Pause, cloud.text, 19)
+                                Spacer(Modifier.width(CloudSpace.xs))
+                                Text(stringResource(R.string.up_pause))
+                            }
                         }
                     } else {
                         Action(

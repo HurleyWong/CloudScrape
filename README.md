@@ -2,7 +2,7 @@
 
 为 Android 和折叠屏设计的影视库整理工具。连接阿里云盘、HTTPS WebDAV 或选择本地目录，用 TMDB 与可选 AI 识别电影、剧集与动漫，一键套用 Infuse / VidHub / Emby / Plex / Kodi 刮削策略，在动手改名之前核对每个文件的目标名称、海报墙素材和目录路径。
 
-**[下载 v1.9.4 正式版 APK](https://github.com/HurleyWong/CloudScrape/releases/download/v1.9.4/CloudScrape-1.9.4-release.apk)** · [正式发布记录](https://github.com/HurleyWong/CloudScrape/releases) · [从源码构建](#从源码构建)
+**[下载 v1.9.5 正式版 APK](https://github.com/HurleyWong/CloudScrape/releases/download/v1.9.5/CloudScrape-1.9.5-release.apk)** · [正式发布记录](https://github.com/HurleyWong/CloudScrape/releases) · [从源码构建](#从源码构建)
 
 Android 8.0 及以上 · 推荐 ARM64 设备 · Kotlin / Jetpack Compose / Material 3 · 中文 / English
 
@@ -10,10 +10,10 @@ Android 8.0 及以上 · 推荐 ARM64 设备 · Kotlin / Jetpack Compose / Mater
 
 ## 应用内更新
 
-首次使用请手动安装 **1.9.4**。已安装正式版可直接覆盖，无需卸载。后续打开「设置 → 通用设置 → 检查更新」，应用会查询本仓库的 [GitHub 最新正式版](https://github.com/HurleyWong/CloudScrape/releases/latest) 并展示版本更新日志。检查和下载均由用户发起。
+首次使用请手动安装 **1.9.5**。已安装正式版可直接覆盖，无需卸载。后续打开「设置 → 通用设置 → 检查更新」，应用会查询本仓库的 [GitHub 最新正式版](https://github.com/HurleyWong/CloudScrape/releases/latest) 并以 Markdown 样式展示版本更新日志。检查和下载均由用户发起。
 
-1. 发现新版本后点「下载并安装」。下载进度仅在应用内展示，离开页面后仍会继续。可以暂停、切换下载方式并继续。断网或系统中断时会保留已写入的部分，按系统调度重试。多次失败后可手动续传。服务器不支持断点续传时将重新下载。
-2. 默认从 GitHub 直连。网络不佳时可选择「优先使用下载镜像」。第三方服务 gh-proxy.com 会接收下载请求及网络地址，下载出错会尝试 GitHub。若 GitHub API 连接失败或限流，启用镜像后重新检查可尝试通过镜像读取版本清单。镜像可能缓存旧版本或暂时不可用。更新请求不会携带网盘凭证、文件名或 TMDB 密钥。
+1. 发现新版本后点「下载并安装」。下载进度与实时速率仅在应用内展示，离开页面后仍会继续。支持多线程 HTTP `206` 分片并发下载、暂停、切换下载方式并保留已完成分片续传。断网或系统中断时会保留已落盘的分片，按系统调度重试。服务器不支持断点续传时将自动回退单流下载。
+2. 默认开启「多节点镜像并发加速」：下载前并发测速优选多个可用 HTTPS 镜像节点（`gh-proxy.org`、`gh-proxy.com`、`cdn.gh-proxy.com`、`edgeone.gh-proxy.com`、`ghproxy.net`、`gh.ddlc.top`）并以多线程分片拉取，失败或掉速时自动切换节点并回退 GitHub 直连；关闭后可改为 4 路并发 GitHub 直连。若 GitHub API 连接失败或限流，启用加速后重新检查也会通过镜像池读取版本清单。更新请求不会携带网盘凭证、文件名或 TMDB 密钥。
 3. 下载完成后自动核对文件大小、SHA-256、包名、版本和与当前应用一致的签名，并**直接自动在应用内调起 Android 系统应用安装器**。首次使用若提示「允许安装未知应用」，授权返回后将自动继续调起安装器。更新成功后，下次启动将自动清理旧安装包。
 
 ## 1.9.0 新特性（OpenUI 样式、应用瘦身与一键安装）

@@ -1,14 +1,20 @@
 package com.cloudscrape.app.update
 
+import com.cloudscrape.app.ui.formatTransferSpeed
 import kotlinx.coroutines.*
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import okio.Buffer
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class UpdateTest {
     @get:Rule val folder = TemporaryFolder()
@@ -50,6 +56,50 @@ class UpdateTest {
     }
     private fun partial(range: String, body: String) = MockResponse().setResponseCode(206)
         .setHeader("Content-Range", "bytes $range/6").setBody(body)
+
+    private fun apkPayload(size: Int): ByteArray = ByteArray(size) { i ->
+        when (i) {
+            0 -> 0x50
+            1 -> 0x4B
+            2 -> 0x03
+            3 -> 0x04
+            else -> ((i * 31 + 17) and 0xFF).toByte()
+        }
+    }
+
+    private fun rangeDispatcher(payload: ByteArray, delayMs: Long = 0L, failAfterRequests: Int = Int.MAX_VALUE): Dispatcher {
+        val rangePattern = Regex("""bytes=(\d+)-(\d*)""")
+        val count = AtomicInteger(0)
+        return object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (count.incrementAndGet() > failAfterRequests) {
+                    return MockResponse().setResponseCode(503)
+                }
+                val header = request.getHeader("Range")
+                if (header != null) {
+                    val m = rangePattern.matchEntire(header)
+                    if (m != null) {
+                        val start = m.groupValues[1].toInt()
+                        val end = m.groupValues[2].toIntOrNull() ?: (payload.size - 1)
+                        val slice = payload.copyOfRange(start, end + 1)
+                        val resp = MockResponse()
+                            .setResponseCode(206)
+                            .setHeader("Content-Type", "application/vnd.android.package-archive")
+                            .setHeader("Content-Range", "bytes $start-$end/${payload.size}")
+                            .setBody(Buffer().write(slice))
+                        if (delayMs > 0) resp.setHeadersDelay(delayMs, TimeUnit.MILLISECONDS)
+                        return resp
+                    }
+                }
+                val resp = MockResponse()
+                    .setResponseCode(200)
+                    .setHeader("Content-Type", "application/vnd.android.package-archive")
+                    .setBody(Buffer().write(payload))
+                if (delayMs > 0) resp.setHeadersDelay(delayMs, TimeUnit.MILLISECONDS)
+                return resp
+            }
+        }
+    }
 
     @Test fun resumeMultipleRanges() = server { mock, part, url ->
         part.writeText("ab")
@@ -116,6 +166,219 @@ class UpdateTest {
         part.writeText("abcdef")
         Transfer().fetch(release, part, url) {}
         assertEquals(0, mock.requestCount)
+    }
+
+    @Test fun parallelRangedDownloadAssemblesAndVerifiesChunks() {
+        val payload = apkPayload(250_000)
+        val bigRelease = Release("1.9.5", payload.size.toLong(), sha256Hex(payload))
+        val requestedRanges = CopyOnWriteArrayList<String>()
+
+        MockWebServer().use { mock ->
+            val base = rangeDispatcher(payload)
+            mock.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    request.getHeader("Range")?.let(requestedRanges::add)
+                    return base.dispatch(request)
+                }
+            }
+            val part = folder.newFile("parallel.apk")
+            val transfer = Transfer(
+                parallelThreshold = 64_000L,
+                chunkSize = 64_000L,
+                singleHostStreams = 4,
+                probeBytes = 16_000L,
+            )
+            val updates = CopyOnWriteArrayList<TransferProgress>()
+            runBlocking {
+                transfer.fetchAccelerated(
+                    release = bigRelease,
+                    part = part,
+                    sources = listOf(DownloadSource(mock.url("/app.apk").toString(), "GitHub", isMirror = false)),
+                    requireZipMagic = true,
+                    onProgress = { updates += it },
+                )
+            }
+            assertArrayEquals(payload, part.readBytes())
+            assertFalse(chunkMetaFile(part).exists())
+            assertEquals(4, requestedRanges.size)
+            assertTrue(updates.any { it.bytesDone == bigRelease.size })
+        }
+    }
+
+    @Test fun parallelResumeSkipsCompletedChunksAndReportsExactDiskBytes() {
+        val payload = apkPayload(192_000)
+        val bigRelease = Release("1.9.5", payload.size.toLong(), sha256Hex(payload))
+        val part = folder.newFile("resume.apk")
+        // Simulate an interrupted single-stream partial file of 100 KB (chunk 0 of 64 KB is complete).
+        part.writeBytes(payload.copyOfRange(0, 100_000))
+
+        val requestedRanges = CopyOnWriteArrayList<String>()
+        MockWebServer().use { mock ->
+            val base = rangeDispatcher(payload)
+            mock.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    request.getHeader("Range")?.let(requestedRanges::add)
+                    return base.dispatch(request)
+                }
+            }
+            val transfer = Transfer(
+                parallelThreshold = 64_000L,
+                chunkSize = 64_000L,
+                singleHostStreams = 3,
+                probeBytes = 16_000L,
+            )
+            runBlocking {
+                transfer.fetchAccelerated(
+                    release = bigRelease,
+                    part = part,
+                    sources = listOf(DownloadSource(mock.url("/app.apk").toString(), "Mirror", isMirror = true)),
+                    requireZipMagic = true,
+                    onProgress = {},
+                )
+            }
+            assertArrayEquals(payload, part.readBytes())
+            // Chunk 0 (0-63999) must NOT be redownloaded; only chunks 1 and 2 are fetched!
+            assertEquals(2, requestedRanges.size)
+            assertFalse(requestedRanges.any { it.startsWith("bytes=0-") })
+            assertEquals(bigRelease.size, downloadedBytesFor(part, bigRelease))
+        }
+    }
+
+    @Test fun downloadedBytesForReadsCheckpointInsteadOfPreallocatedLength() {
+        val payload = apkPayload(192_000)
+        val bigRelease = Release("1.9.5", payload.size.toLong(), sha256Hex(payload))
+        val part = folder.newFile("prealloc.apk")
+        part.writeBytes(ByteArray(payload.size)) // full pre-allocated size on disk
+        chunkMetaFile(part).writeText("v1 ${payload.size} 64000 3\n0,2")
+
+        // Chunks 0 (64000) + 2 (64000) = 128000, NOT 192000!
+        assertEquals(128_000L, downloadedBytesFor(part, bigRelease))
+    }
+
+    @Test fun probeRanksFastestHealthyMirrorAndRejectsHtmlOrNonZip() {
+        val payload = apkPayload(128_000)
+        val bigRelease = Release("1.9.5", payload.size.toLong(), sha256Hex(payload))
+
+        MockWebServer().use { fast ->
+            MockWebServer().use { slow ->
+                MockWebServer().use { htmlBad ->
+                    MockWebServer().use { nonZipBad ->
+                        fast.dispatcher = rangeDispatcher(payload, delayMs = 0L)
+                        slow.dispatcher = rangeDispatcher(payload, delayMs = 260L)
+                        htmlBad.dispatcher = object : Dispatcher() {
+                            override fun dispatch(request: RecordedRequest) = MockResponse()
+                                .setResponseCode(206)
+                                .setHeader("Content-Type", "text/html")
+                                .setHeader("Content-Range", "bytes 0-15999/${payload.size}")
+                                .setBody("x".repeat(16_000))
+                        }
+                        nonZipBad.dispatcher = rangeDispatcher(ByteArray(payload.size) { 0x41 })
+
+                        val transfer = Transfer(probeBytes = 16_000L)
+                        val ranked = runBlocking {
+                            transfer.probeAndRankSources(
+                                sources = listOf(
+                                    DownloadSource(htmlBad.url("/a.apk").toString(), "bad-html", true),
+                                    DownloadSource(slow.url("/a.apk").toString(), "slow-mirror", true),
+                                    DownloadSource(nonZipBad.url("/a.apk").toString(), "bad-magic", true),
+                                    DownloadSource(fast.url("/a.apk").toString(), "fast-mirror", true),
+                                ),
+                                release = bigRelease,
+                                requireZipMagic = true,
+                            )
+                        }
+                        assertEquals(listOf("fast-mirror", "slow-mirror"), ranked.map { it.source.label })
+                        assertTrue(ranked[0].bytesPerSec >= ranked[1].bytesPerSec)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun parallelFailoverSwitchesToBackupMirrorMidDownload() {
+        val payload = apkPayload(192_000)
+        val bigRelease = Release("1.9.5", payload.size.toLong(), sha256Hex(payload))
+
+        MockWebServer().use { flaky ->
+            MockWebServer().use { healthy ->
+                // Flaky passes the 1st probe request + 1st chunk, then returns 503 for everything else!
+                flaky.dispatcher = rangeDispatcher(payload, delayMs = 0L, failAfterRequests = 2)
+                healthy.dispatcher = rangeDispatcher(payload, delayMs = 120L)
+
+                val part = folder.newFile("failover.apk")
+                val transfer = Transfer(
+                    parallelThreshold = 64_000L,
+                    chunkSize = 64_000L,
+                    singleHostStreams = 2,
+                    streamsPerMirror = 1,
+                    maxTotalStreams = 2,
+                    probeBytes = 16_000L,
+                )
+                runBlocking {
+                    transfer.fetchAccelerated(
+                        release = bigRelease,
+                        part = part,
+                        sources = listOf(
+                            DownloadSource(flaky.url("/a.apk").toString(), "flaky", true),
+                            DownloadSource(healthy.url("/a.apk").toString(), "healthy", true),
+                        ),
+                        requireZipMagic = true,
+                        onProgress = {},
+                    )
+                }
+                assertArrayEquals(payload, part.readBytes())
+                assertFalse(chunkMetaFile(part).exists())
+            }
+        }
+    }
+
+    @Test fun serverWithoutRangeSupportFallsBackToSequential200() {
+        val payload = apkPayload(128_000)
+        val bigRelease = Release("1.9.5", payload.size.toLong(), sha256Hex(payload))
+
+        MockWebServer().use { noRange ->
+            noRange.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) = MockResponse()
+                    .setResponseCode(200)
+                    .setHeader("Content-Type", "application/vnd.android.package-archive")
+                    .setBody(Buffer().write(payload))
+            }
+            val part = folder.newFile("fallback.apk")
+            val transfer = Transfer(
+                parallelThreshold = 64_000L,
+                chunkSize = 64_000L,
+                singleHostStreams = 2,
+                probeBytes = 16_000L,
+            )
+            runBlocking {
+                transfer.fetchAccelerated(
+                    release = bigRelease,
+                    part = part,
+                    sources = listOf(DownloadSource(noRange.url("/a.apk").toString(), "GitHub", false)),
+                    requireZipMagic = true,
+                    onProgress = {},
+                )
+            }
+            assertArrayEquals(payload, part.readBytes())
+            assertFalse(chunkMetaFile(part).exists())
+        }
+    }
+
+    @Test fun downloadSourcesPoolAndSpeedFormatting() {
+        val directOnly = downloadSources(release, mirror = false)
+        assertEquals(1, directOnly.size)
+        assertFalse(directOnly.single().isMirror)
+
+        val withMirrors = downloadSources(release, mirror = true)
+        assertTrue(withMirrors.size == MIRRORS.size + 1)
+        assertTrue(withMirrors.dropLast(1).all { it.isMirror && it.url.endsWith(release.url) })
+        assertFalse(withMirrors.last().isMirror)
+        assertEquals(release.url, withMirrors.last().url)
+
+        assertEquals("", formatTransferSpeed(0L))
+        assertEquals("512 B/s", formatTransferSpeed(512L))
+        assertEquals("384 KB/s", formatTransferSpeed(384 * 1024L))
+        assertEquals("2.50 MB/s", formatTransferSpeed((2.5 * 1_048_576).toLong()))
     }
 
     @Test fun integrityReasonsAndJarFallbackAreSafe() {
