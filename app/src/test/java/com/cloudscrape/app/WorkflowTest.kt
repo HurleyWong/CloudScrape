@@ -12,7 +12,9 @@ private class Memory : LibraryDao {
     val scans = mutableMapOf<String,ScanEntity>()
     var last: BatchEntity? = null
     override suspend fun save(scan: ScanEntity) { scans[scan.id] = scan }
+    override suspend fun saveAll(scans: List<ScanEntity>) { scans.forEach { this.scans[it.id] = it } }
     override suspend fun cached(drive: String,id: String) = scans[id]
+    override suspend fun cachedBatch(drive: String, ids: List<String>) = ids.mapNotNull { scans[it] }
     override suspend fun prune(before: Long) {}
     override suspend fun save(rules: RuleEntity) {}
     override suspend fun rules(): RuleEntity? = null

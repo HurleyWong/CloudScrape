@@ -71,7 +71,9 @@ class FilmixFeaturesTest {
         val dao = object : LibraryDao {
             val rows = mutableMapOf<Long, ChangeEntity>()
             override suspend fun save(scan: ScanEntity) {}
+            override suspend fun saveAll(scans: List<ScanEntity>) {}
             override suspend fun cached(drive: String, id: String): ScanEntity? = null
+            override suspend fun cachedBatch(drive: String, ids: List<String>): List<ScanEntity> = emptyList()
             override suspend fun prune(before: Long) {}
             override suspend fun save(rules: RuleEntity) {}
             override suspend fun rules(): RuleEntity? = null

@@ -3,12 +3,13 @@ package com.cloudscrape.app
 import com.cloudscrape.app.data.*
 import com.cloudscrape.app.domain.*
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.*
 import okhttp3.*
 import okhttp3.ResponseBody.Companion.toResponseBody
-import okio.Buffer
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.Base64
 
 class OpenListTest {
     private val sid="test_session_123"
@@ -22,7 +23,13 @@ class OpenListTest {
         return OpenListLogin(client)
     }
 
-    @Test fun callbackIsBoundToSessionAndGrantNotStoredInAccount() = runBlocking {
+    private fun fakeJwt(payloadJson: String): String {
+        val enc = Base64.getUrlEncoder().withoutPadding()
+        return enc.encodeToString("""{"alg":"HS256"}""".toByteArray()) + "." +
+            enc.encodeToString(payloadJson.toByteArray()) + ".sig"
+    }
+
+    @Test fun callbackIsBoundToSessionAndCreatesNativeRelayAccount() = runBlocking {
         val seen=mutableListOf<String>()
         val flow=login { url ->
             seen+=url.host
@@ -34,7 +41,7 @@ class OpenListTest {
                 "/oauth/qrcode/$sid/status" -> """{"status":"LoginSuccess"}"""
                 "/alicloud/callback" -> {
                     assertEquals(sid,url.queryParameter("code"))
-                    """{"refresh_token":"test-refresh","access_token":"test-access"}"""
+                    """{"refresh_token":"test-refresh","access_token":"test-access","nick_name":"Tester"}"""
                 }
                 else -> error("Unexpected route")
             }
@@ -43,20 +50,21 @@ class OpenListTest {
         assertEquals("https://www.aliyundrive.com/o/oauth/authorize?sid=$sid",challenge.link)
         val grant=flow.awaitGrant(challenge) {}
         assertEquals(listOf("api.oplist.org","openapi.aliyundrive.com","api.oplist.org"),seen)
-        val api=object: OpenListApi {
-            override suspend fun call(route: String,body: JsonObject,upload: Pair<String,ByteArray>?): JsonObject {
-                assertEquals("admin/storage/create",route)
-                assertEquals("AliyundriveOpen",body.str("driver"))
-                val addition=codec.parseToJsonElement(body.str("addition")).jsonObject
-                assertEquals("backup",addition.str("drive_type"))
-                assertEquals("test-refresh",addition.str("refresh_token"))
-                assertEquals("test-access",addition.str("AccessToken"))
-                return buildJsonObject { put("id",17) }
-            }
-        }
-        val account=api.mount(grant,"backup","Backup")
-        assertEquals(17,account.mountId)
-        assertTrue(account.isOpenList && account.access.isEmpty() && account.refresh.isEmpty())
+        assertEquals("test-refresh", grant.refresh)
+        assertEquals("test-access", grant.access)
+        assertEquals("Tester", grant.nickname)
+
+        val account = Account(
+            key = "ol-native-1",
+            client = AliyunDriveClient.OPENLIST_RELAY,
+            secret = "",
+            refresh = grant.refresh,
+            access = grant.access,
+            driveType = "backup",
+            nickname = grant.nickname,
+        )
+        assertTrue(account.isOpenList)
+        assertFalse(account.isLegacyOpenList)
         assertFalse(account.isFolder)
     }
 
@@ -140,63 +148,101 @@ class OpenListTest {
         assertTrue(runCatching { flow.start() }.exceptionOrNull() is BridgeError)
     }
 
-    @Test fun failedMountOnlyRemovesCreatedStorage() = runBlocking {
-        val seen=mutableListOf<String>()
-        val api=object: OpenListApi {
-            override suspend fun call(route: String,body: JsonObject,upload: Pair<String,ByteArray>?): JsonObject {
-                seen+=route
-                if (route.endsWith("/create")) throw BridgeError("error",5)
-                return buildJsonObject {}
-            }
-        }
-        assertTrue(runCatching { api.mount(AliGrant("grant"),"resource","Resource") }.isFailure)
-        assertEquals(listOf("admin/storage/create","admin/storage/delete?id=5"),seen)
-    }
-
     @Test fun pathComponentsCannotEscapeTheMount() {
         for (name in listOf(".","..","a/../b","a\\b","x\u0000y","\n","")) assertFalse(validSegment(name))
         assertTrue(validSegment("中文剧集 #1 + 20%"))
     }
 
-    @Test fun unixReplySupportsChunkingAndRejectsOversize() {
-        val prefix="HTTP/1.1 200 OK\r\n"
-        assertEquals("ok",readResponse(Buffer().writeUtf8(prefix+"Content-Length: 2\r\n\r\nok")))
-        assertEquals("中文",readResponse(Buffer().writeUtf8(prefix+"Transfer-Encoding: chunked\r\n\r\n3\r\n中\r\n3\r\n文\r\n0\r\n\r\n")))
-        assertTrue(runCatching { readResponse(Buffer().writeUtf8(prefix+"Content-Length: 17000000\r\n\r\n")) }.isFailure)
-    }
+    @Test fun nativeRelayRenewsTokenChecksSubAndUses200PageLimit() = runBlocking {
+        val oldRefresh = fakeJwt("""{"sub":"user-42"}""")
+        val newRefresh = fakeJwt("""{"sub":"user-42"}""")
+        val newAccess = fakeJwt("""{"sub":"user-42","exp":4102444800}""")
+        MockWebServer().use { relay ->
+            MockWebServer().use { ali ->
+                relay.enqueue(MockResponse().setBody("""{"refresh_token":"$newRefresh","access_token":"$newAccess"}"""))
+                ali.enqueue(MockResponse().setResponseCode(403).setBody("""{"code":"I400JD","message":"expired"}"""))
+                ali.enqueue(MockResponse().setBody("""{"default_drive_id":"d0","resource_drive_id":"res-1","name":"AliUser"}"""))
+                ali.enqueue(MockResponse().setBody("""{"personal_space_info":{"used_size":10,"total_size":100}}"""))
+                ali.enqueue(MockResponse().setBody("""{"items":[{"file_id":"f1","parent_file_id":"root","name":"Movie.mkv","type":"file","size":12}]}"""))
 
-    @Test fun pagesKeepStableIdsAndChangedContentCannotBeRenamed() = runBlocking {
-        val db=object : DocumentDao {
-            val index=mutableMapOf<String,DocumentNode>()
-            override suspend fun known(drive: String,raw:List<String>)=index.values.filter { it.document in raw }
-            override suspend fun rewrite(drive:String,old:String,prefix:String) {}
-            override suspend fun evict(drive:String,id:String,path:String) {}
-            override suspend fun remap(node:DocumentNode) { index[node.id]=node }
-            override suspend fun upsert(items: List<DocumentNode>) { items.forEach { remap(it) } }
-            override suspend fun find(drive: String,id: String)=index[id]
-        }
-        var digest="original"
-        val api=object : OpenListApi {
-            override suspend fun call(route: String,body: JsonObject,upload: Pair<String,ByteArray>?): JsonObject {
-                assertEquals("fs/list",route)
-                val page=body.str("page").toInt()
-                assertEquals(page==1,body.str("refresh").toBoolean())
-                return buildJsonObject {
-                    put("total",2); put("provider","AliyundriveOpen")
-                    putJsonArray("content") {
-                        addJsonObject {
-                            put("name","film$page.mkv"); put("is_dir",false); put("size",12L)
-                            putJsonObject("hash_info") { put("sha1",digest) }
-                        }
-                    }
-                }
+                var saved = Account(
+                    key = "ol-1",
+                    client = AliyunDriveClient.OPENLIST_RELAY,
+                    secret = "",
+                    refresh = oldRefresh,
+                    access = "stale-access",
+                    until = Long.MAX_VALUE,
+                    driveType = "resource",
+                )
+                val client = AliyunDriveClient(
+                    initial = saved,
+                    persist = { saved = it },
+                    api = service(ali.url("/").toString()),
+                    renewUrl = relay.url("/alicloud/renewapi").toString(),
+                )
+                val profile = client.profile()
+                assertEquals("res-1", profile.drive)
+                assertEquals("AliUser", profile.name)
+                assertEquals(newRefresh, saved.refresh)
+                assertEquals(newAccess, saved.access)
+                assertEquals(4102444800_000L, saved.until)
+
+                val files = client.children("root")
+                assertEquals(listOf("Movie.mkv"), files.map { it.name })
+
+                val relayReq = relay.takeRequest()
+                assertEquals(oldRefresh, relayReq.requestUrl?.queryParameter("refresh_ui"))
+                assertEquals("true", relayReq.requestUrl?.queryParameter("server_use"))
+                assertEquals("alicloud_qr", relayReq.requestUrl?.queryParameter("driver_txt"))
+
+                // Verify openFile/list uses limit=200
+                repeat(3) { ali.takeRequest() }
+                val listReq = ali.takeRequest()
+                assertTrue(listReq.body.readUtf8().contains(""""limit":200"""))
             }
         }
-        val drive=OpenListDrive(api,Account("ol-drive","","",mountId=1),db) { 300 }
-        val files=drive.children("root")
-        assertEquals(listOf("film1.mkv","film2.mkv"),files.map { it.name })
-        assertEquals(files,drive.children("root"))
-        digest="replaced"
-        assertTrue(runCatching { drive.rename(files.first().id,"changed.mkv") }.exceptionOrNull() is IllegalStateException)
+    }
+
+    @Test fun nativeRelayRejectsInvalidTokenOrMismatchedSubject() = runBlocking {
+        MockWebServer().use { relay ->
+            MockWebServer().use { ali ->
+                relay.enqueue(MockResponse().setResponseCode(500).setBody("""{"text":"invalid refresh_token"}"""))
+                val client = AliyunDriveClient(
+                    initial = Account("ol-bad", AliyunDriveClient.OPENLIST_RELAY, "", refresh = "bad-tok"),
+                    persist = {},
+                    api = service(ali.url("/").toString()),
+                    renewUrl = relay.url("/alicloud/renewapi").toString(),
+                )
+                assertTrue(runCatching { client.profile() }.exceptionOrNull() is ExpiredGrant)
+
+                val oldRefresh = fakeJwt("""{"sub":"user-1"}""")
+                val otherRefresh = fakeJwt("""{"sub":"user-2"}""")
+                relay.enqueue(MockResponse().setBody("""{"refresh_token":"$otherRefresh","access_token":"at"}"""))
+                val mismatch = AliyunDriveClient(
+                    initial = Account("ol-sub", AliyunDriveClient.OPENLIST_RELAY, "", refresh = oldRefresh),
+                    persist = {},
+                    api = service(ali.url("/").toString()),
+                    renewUrl = relay.url("/alicloud/renewapi").toString(),
+                )
+                assertTrue(runCatching { mismatch.profile() }.exceptionOrNull() is ExpiredGrant)
+            }
+        }
+    }
+
+    @Test fun legacyStorageAdditionAndJwtHelpersParseCleanly() {
+        val parsed = parseOpenListStorageAddition(
+            """{"drive_type":"resource","refresh_token":"r-tok-123","AccessToken":"a-tok-456"}"""
+        )
+        assertNotNull(parsed)
+        assertEquals("r-tok-123", parsed!!.refreshToken)
+        assertEquals("a-tok-456", parsed.accessToken)
+        assertEquals("resource", parsed.driveType)
+        assertNull(parseOpenListStorageAddition("""{"drive_type":"resource"}"""))
+        assertNull(parseOpenListStorageAddition("not-json"))
+
+        val jwt = fakeJwt("""{"sub":"uid-7","exp":2000000000}""")
+        assertEquals("uid-7", jwtSubject(jwt))
+        assertEquals(2000000000_000L, jwtExpiryMillis(jwt))
+        assertEquals(0L, jwtExpiryMillis(""))
     }
 }

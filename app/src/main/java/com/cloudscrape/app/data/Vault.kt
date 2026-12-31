@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.compose.runtime.Immutable
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import kotlinx.serialization.Serializable
@@ -18,14 +19,17 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+@Immutable
 @Serializable data class Account(val key: String, val client: String, val secret: String, val refresh: String = "",
     val access: String = "", val until: Long = 0, val nickname: String = "", val driveType: String = "default",
     val treeUri: String = "", val mountId: Int = 0, val avatar: String = "", val used: Long = 0, val total: Long = 0,
     val expired: Boolean = false, val remoteId: String = "") {
-    val isOpenList get() = mountId > 0
+    val isOpenList get() = mountId > 0 || client == AliyunDriveClient.OPENLIST_RELAY
+    val isLegacyOpenList get() = mountId > 0 && refresh.isBlank()
     val isFolder get() = treeUri.isNotEmpty()
     val isWebDav get() = driveType == "webdav"
 }
+@Immutable
 @Serializable data class Keys(val tmdb: String = "", val endpoint: String = "https://api.openai.com/v1/",
     val ai: String = "", val model: String = "gpt-4o-mini") {
     val hasCredentials: Boolean get() = tmdb.isNotBlank() || ai.isNotBlank()
@@ -188,6 +192,8 @@ class Vault(context: Context) {
     private val app = context.applicationContext
     private val prefsLock = Any()
     @Volatile private var cachedPrefs: SharedPreferences? = null
+    @Volatile private var cachedAccounts: List<Account>? = null
+    @Volatile private var cachedKeys: Keys? = null
 
     private fun openEncryptedPrefs(): SharedPreferences {
         cachedPrefs?.let { return it }
@@ -227,23 +233,38 @@ class Vault(context: Context) {
     @android.annotation.SuppressLint("UseKtx")
     fun put(key: String, value: String) = synchronized(prefsLock) {
         check(openEncryptedPrefs().edit().putString(key, value).commit())
+        if (key == "accounts") cachedAccounts = null
     }
 
-    fun accounts(): List<Account> = synchronized(prefsLock) {
-        codec.decodeFromString(read("accounts").ifBlank { "[]" })
+    fun accounts(): List<Account> {
+        cachedAccounts?.let { return it }
+        return synchronized(prefsLock) {
+            cachedAccounts ?: codec.decodeFromString<List<Account>>(read("accounts").ifBlank { "[]" })
+                .also { cachedAccounts = it }
+        }
     }
 
     fun save(a: Account) = synchronized(prefsLock) {
-        put("accounts", codec.encodeToString(accounts().filterNot { it.key == a.key } + a))
+        val updated = accounts().filterNot { it.key == a.key } + a
+        put("accounts", codec.encodeToString(updated))
+        cachedAccounts = updated
     }
 
     fun remove(id: String) = synchronized(prefsLock) {
-        put("accounts", codec.encodeToString(accounts().filterNot { it.key == id }))
+        val updated = accounts().filterNot { it.key == id }
+        put("accounts", codec.encodeToString(updated))
+        cachedAccounts = updated
     }
 
-    fun keys(): Keys = keysStore.load()
+    fun keys(): Keys {
+        cachedKeys?.let { return it }
+        return keysStore.load().also { cachedKeys = it }
+    }
 
-    fun saveKeys(keys: Keys) = keysStore.save(keys)
+    fun saveKeys(keys: Keys) {
+        keysStore.save(keys)
+        cachedKeys = keys
+    }
 
     companion object {
         @Volatile private var instance: Vault? = null

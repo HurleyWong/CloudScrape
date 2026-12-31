@@ -16,6 +16,7 @@ object SafeName {
     }
 }
 
+@androidx.compose.runtime.Immutable
 @kotlinx.serialization.Serializable
 data class FolderPlan(val file: CloudFile, val target: String, val depth: Int,
     val sources: Set<String>, val review: Boolean=false, val custom: Boolean=false) {

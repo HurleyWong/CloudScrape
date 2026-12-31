@@ -1,5 +1,6 @@
 package com.cloudscrape.app.data
 
+import androidx.compose.runtime.Immutable
 import androidx.room.Dao
 import androidx.room.Embedded
 import androidx.room.Query
@@ -9,11 +10,13 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 /** Read-only projections. No stored columns or migrations. */
+@Immutable
 data class HistoryLine(
     val oldName: String, val newName: String, val folder: Boolean,
     val status: String, val generated: Boolean
 )
 
+@Immutable
 data class HistorySummary(
     val batch: BatchEntity,
     val count: Int,

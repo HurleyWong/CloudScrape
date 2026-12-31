@@ -14,9 +14,9 @@ android {
         applicationId = "com.cloudscrape.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 18
+        versionCode = 19
         testInstrumentationRunner = "com.cloudscrape.verify.BridgeCheck"
-        versionName = "1.9.5"
+        versionName = "1.9.6"
         ndk {
             abiFilters += "arm64-v8a"
         }
@@ -28,6 +28,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            vcsInfo.include = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -37,19 +38,22 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
-            keepDebugSymbols += "**/libopenlist.so"
         }
         resources {
             excludes += setOf(
                 "/META-INF/{AL2.0,LGPL2.1}",
                 "/META-INF/LICENSE*",
+                "/META-INF/**/LICENSE*",
                 "/META-INF/NOTICE*",
+                "/META-INF/**/NOTICE*",
                 "/META-INF/*.kotlin_module",
                 "/META-INF/*.version",
                 "/META-INF/CHANGES",
                 "/META-INF/README*",
+                "/META-INF/com/android/build/gradle/**",
                 "DebugProbesKt.bin",
                 "kotlin-tooling-metadata.json",
+                "kotlin/*.kotlin_builtins",
                 "kotlin/**/*.kotlin_builtins",
             )
         }
@@ -84,13 +88,3 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.mock)
 }
-
-// Prevent a fresh checkout from silently producing an APK without the drive engine.
-val openListEngine = layout.projectDirectory.file("src/main/jniLibs/arm64-v8a/libopenlist.so")
-val verifyOpenList by tasks.registering {
-    val engine = openListEngine
-    doLast {
-        check(engine.asFile.isFile) { "Run ./scripts/prepare-openlist.sh from the project root before building." }
-    }
-}
-tasks.named("preBuild") { dependsOn(verifyOpenList) }

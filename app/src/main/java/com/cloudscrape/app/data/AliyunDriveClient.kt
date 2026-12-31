@@ -1,14 +1,19 @@
 package com.cloudscrape.app.data
 
 import com.cloudscrape.app.domain.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.*
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.HttpException
 import retrofit2.http.*
+import java.io.IOException
 
 internal val SortOption.aliOrderBy: String get() = when (sortField) {
     SortField.NAME, SortField.TYPE -> "name"
@@ -35,8 +40,12 @@ interface AliApi {
 }
 
 class AliyunDriveClient(
-    initial: Account, private val persist: (Account) -> Unit,
-    interval: () -> Int = { 400 }, private val api: AliApi = service(ALI)
+    initial: Account,
+    private val persist: (Account) -> Unit,
+    interval: () -> Int = { 400 },
+    private val api: AliApi = service(ALI),
+    private val renewClient: OkHttpClient = http,
+    private val renewUrl: String = RENEW_API,
 ) : CloudDrive {
     @Volatile private var account = initial
     internal fun adoptRefreshedToken(saved: Account) {
@@ -49,6 +58,9 @@ class AliyunDriveClient(
     private lateinit var driveId: String
 
     companion object {
+        const val OPENLIST_RELAY = "openlist-relay"
+        const val RENEW_API = "https://api.oplist.org/alicloud/renewapi"
+
         fun authorization(client: String, redirect: String, state: String, challenge: String) =
             (ALI+"oauth/authorize").toHttpUrl().newBuilder().addQueryParameter("client_id",client)
                 .addQueryParameter("redirect_uri",redirect).addQueryParameter("response_type","code")
@@ -56,6 +68,61 @@ class AliyunDriveClient(
                 .addQueryParameter("state",state)
                 .addQueryParameter("code_challenge",challenge)
                 .addQueryParameter("code_challenge_method","S256").build().toString()
+    }
+
+    private suspend fun exchangeViaOpenListRelay(currentRefresh: String): String {
+        val url = renewUrl.toHttpUrl().newBuilder()
+            .addQueryParameter("refresh_ui", currentRefresh)
+            .addQueryParameter("server_use", "true")
+            .addQueryParameter("driver_txt", "alicloud_qr")
+            .build()
+        val req = Request.Builder().url(url).get().header("Cache-Control", "no-store").build()
+        val payload = auth.send {
+            withContext(Dispatchers.IO) {
+                renewClient.newCall(req).execute().use { resp ->
+                    val raw = resp.body?.source()?.let { src ->
+                        if (src.request(1_048_577)) throw IOException("Token response too large")
+                        src.readUtf8()
+                    }.orEmpty()
+                    val json = runCatching { codec.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+                    if (!resp.isSuccessful) {
+                        val errText = json?.str("text").orEmpty().lowercase()
+                        if (resp.code in listOf(400, 401) || "invalid" in errText || "expired" in errText || "refresh" in errText) {
+                            throw ExpiredGrant()
+                        }
+                        throw IOException("Renew HTTP ${resp.code}")
+                    }
+                    json ?: throw IOException("Invalid renew response")
+                }
+            }
+        }
+        val nextAccess = payload.str("access_token")
+        val nextRefresh = payload.str("refresh_token").ifBlank { currentRefresh }
+        if (nextAccess.isBlank()) {
+            val errText = payload.str("text").lowercase()
+            if ("invalid" in errText || "expired" in errText || "refresh" in errText) throw ExpiredGrant()
+            throw IOException("Empty access token from relay")
+        }
+        val oldSub = jwtSubject(currentRefresh)
+        val newSub = jwtSubject(nextRefresh)
+        if (oldSub != null && newSub != null && oldSub != newSub) {
+            throw ExpiredGrant()
+        }
+        val expiresIn = payload.str("expires_in").toLongOrNull()
+        val until = if (expiresIn != null && expiresIn > 0L) {
+            System.currentTimeMillis() + expiresIn * 1000L
+        } else {
+            jwtExpiryMillis(nextAccess)
+        }
+        val rotated = account.copy(
+            access = nextAccess,
+            refresh = nextRefresh,
+            until = until,
+            expired = false,
+        )
+        persist(rotated)
+        account = rotated
+        return rotated.access
     }
 
     private suspend fun exchange(fields: Map<String,String>): String {
@@ -67,32 +134,40 @@ class AliyunDriveClient(
             throw e
         }
         require(response.access_token.isNotBlank()) { "No access token" }
-        val rotated = account.copy(access = response.access_token, refresh = response.refresh_token.ifBlank { account.refresh },
-            until = System.currentTimeMillis() + response.expires_in * 1000)
+        val rotated = account.copy(
+            access = response.access_token,
+            refresh = response.refresh_token.ifBlank { account.refresh },
+            until = System.currentTimeMillis() + response.expires_in * 1000,
+            expired = false,
+        )
         persist(rotated)
         account = rotated
         return rotated.access
     }
+
     suspend fun authorize(code: String, redirect: String, verifier: String = "") = refreshLock.withLock {
         val params = mutableMapOf("grant_type" to "authorization_code","code" to code,"redirect_uri" to redirect)
         if (verifier.isNotEmpty()) params["code_verifier"] = verifier
         exchange(params)
     }
+
     private suspend fun token(rejected: String? = null): String = refreshLock.withLock {
         val a = account
         if (a.access.isNotEmpty() && a.access != rejected && a.until > System.currentTimeMillis()+90000) a.access
         else {
             if (a.refresh.isEmpty()) throw ExpiredGrant()
-            exchange(mapOf("grant_type" to "refresh_token","refresh_token" to a.refresh))
+            if (a.client == OPENLIST_RELAY || a.isOpenList) exchangeViaOpenListRelay(a.refresh)
+            else exchange(mapOf("grant_type" to "refresh_token","refresh_token" to a.refresh))
         }
     }
+
     private suspend fun <T> request(write: Boolean = false, call: suspend (String) -> T): T {
         val gate = if (write) writes else reads
         val value = token()
         return try { gate.send { call("Bearer $value") } } catch (e: HttpException) {
             val tokenRejected=e.code()==401 || (e.code()==403 &&
                 runCatching { e.response()?.errorBody()?.source()?.peek()?.readUtf8() }.getOrNull()?.let {
-                    it.contains("AccessTokenExpired") || it.contains("AccessTokenInvalid")
+                    it.contains("AccessTokenExpired") || it.contains("AccessTokenInvalid") || it.contains("I400JD")
                 }==true)
             if (!tokenRejected) throw e
             val renewed = token(value)
@@ -100,7 +175,9 @@ class AliyunDriveClient(
             catch (retry: HttpException) { if (retry.code()==401) throw ExpiredGrant() else throw retry }
         }
     }
+
     private fun body(block: JsonObjectBuilder.() -> Unit) = buildJsonObject { put("drive_id",driveId); block() }
+
     override suspend fun profile(): Profile {
         val data = request { api.drive(it,buildJsonObject {}) }
         driveId = when (account.driveType) {
@@ -110,10 +187,20 @@ class AliyunDriveClient(
         }
         check(driveId.isNotBlank()) { "Drive unavailable" }
         val space = attempt { request { api.space(it,buildJsonObject {}) }.personal_space_info }.getOrDefault(SpaceDetail())
-        account = account.copy(nickname = data.name.ifBlank { "AliPan" },avatar=data.avatar,used=space.used_size,total=space.total_size,remoteId=driveId,expired=false)
+        val resolvedName = data.name.ifBlank { account.nickname.ifBlank { "AliPan" } }
+        val resolvedAvatar = data.avatar.ifBlank { account.avatar }
+        account = account.copy(
+            nickname = resolvedName,
+            avatar = resolvedAvatar,
+            used = space.used_size,
+            total = space.total_size,
+            remoteId = driveId,
+            expired = false,
+        )
         persist(account)
-        return Profile(driveId,account.nickname,data.avatar,space.used_size,space.total_size)
+        return Profile(driveId, account.nickname, account.avatar, space.used_size, space.total_size)
     }
+
     override fun pages(parent: String) = browsePages(parent, SortOption())
 
     override fun browsePages(parent: String, sort: SortOption) = flow {
@@ -122,13 +209,14 @@ class AliyunDriveClient(
         do {
             check(seen.add(marker)) { "Repeated page marker" }
             val page = request { api.list(it,body {
-                put("parent_file_id",parent); put("limit",100); put("marker",marker)
+                put("parent_file_id",parent); put("limit",200); put("marker",marker)
                 put("order_by",sort.aliOrderBy); put("order_direction",sort.sortDirection.name)
             }) }
             emit(page.items.map(FileDto::file))
             marker = page.next_marker
         } while (marker.isNotEmpty())
     }
+
     fun searchFiles(keyword: String, parent: String? = null) = flow {
         val term = keyword.trim()
         require(term.isNotEmpty())

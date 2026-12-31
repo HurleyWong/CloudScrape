@@ -101,7 +101,15 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
 
     private lateinit var provider: CloudStorageProvider
     private lateinit var catalog: Catalog
-    private val engine by lazy { OpenListEngine.shared(app, vault) }
+    private var catalogKey: Pair<String, String>? = null
+    private fun ensureCatalog(tmdb: String, lang: String): Catalog {
+        val nextKey = tmdb to lang
+        if (catalogKey != nextKey || !::catalog.isInitialized) {
+            catalog = TmdbCatalog(tmdb, lang)
+            catalogKey = nextKey
+        }
+        return catalog
+    }
     private val binding = MutableStateFlow<AliBinding?>(null)
     internal val aliBinding = binding.asStateFlow()
     private var loginJob: Job? = null
@@ -133,7 +141,6 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     internal fun restartAli() { dismissAli(); showAli(replacing) }
     private suspend fun retirePrevious(prior:Account?, next:Account) {
         if (prior==null || prior.key==next.key || prior.isFolder) return
-        if (prior.isOpenList) engine.unmount(prior.mountId)
         vault.remove(prior.key)
         set { copy(accounts=vault.accounts()) }
     }
@@ -174,17 +181,24 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 binding.value=AliBinding(LoginPhase.MOUNTING,type)
                 set { copy(busy=true,error=null) }
                 try {
-                    val account=engine.mount(grant,type,label,s.sort)
+                    val account = Account(
+                        key = "ol-" + UUID.randomUUID(),
+                        client = AliyunDriveClient.OPENLIST_RELAY,
+                        secret = "",
+                        refresh = grant.refresh,
+                        access = grant.access,
+                        until = jwtExpiryMillis(grant.access),
+                        nickname = grant.nickname.ifBlank { label },
+                        avatar = grant.avatar,
+                        driveType = type,
+                    )
                     try {
                         connect(account)
                         retirePrevious(replacing,account)
                         replacing=null
                         binding.value=null
                     } catch (e: Exception) {
-                        if (s.account!=account.key) {
-                            withContext(NonCancellable) { runCatching { engine.unmount(account.mountId) } }
-                            throw e
-                        }
+                        if (s.account!=account.key) throw e
                         binding.value=null
                         set { copy(error=e.reason()) }
                     }
@@ -521,6 +535,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     init {
         job {
             val (r, accounts, keys, savedSort, activeKey) = withContext(Dispatchers.IO) {
+                runCatching { LegacyOpenListMigrator.migrateIfNeeded(getApplication(), vault) }
                 val rules = runCatching { dao.rules()?.let { codec.decodeFromString<Rules>(it.json) } }.getOrNull() ?: Rules()
                 val ks = runCatching { vault.keys() }.getOrDefault(Keys())
                 val accs = runCatching { vault.accounts() }.getOrDefault(emptyList())
@@ -595,12 +610,10 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         val active=s.account==a.key && s.profile!=null
         try {
             val source=if (active) provider else when {
-                a.isOpenList -> OpenListDrive(engine,a,database.documents()) { s.rules.interval }
                 a.isWebDav -> WebDavDrive(a,database.documents(),{ s.rules.interval })
                 else -> AliyunDriveClient(a,{ vault.save(it) },{ s.rules.interval })
             }
             val info=source.profile()
-            if (a.isOpenList) source.pages("root").firstOrNull()
             val old=vault.accounts().first { it.key==a.key }
             vault.save(old.copy(nickname=info.name,avatar=info.avatar,used=info.used,total=info.total,
                 expired=false,remoteId=info.drive))
@@ -624,10 +637,6 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             if (resolver.persistedUriPermissions.any { it.uri == tree }) {
                 resolver.releasePersistableUriPermission(tree, GRANTS)
             }
-        }
-        if (a.isOpenList) {
-            engine.unmount(a.mountId)
-            engine.stop()
         }
         vault.remove(a.key)
         if (a.key == s.account) {
@@ -709,7 +718,6 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         var validated = code.isEmpty()
         var pending = a
         val next: CloudStorageProvider = when {
-            a.isOpenList -> OpenListDrive(engine,a,database.documents()) { s.rules.interval }
             a.isWebDav -> WebDavDrive(a,database.documents(),{ s.rules.interval })
             a.isFolder -> DocumentTreeDrive(resolver,a,database.documents()) { s.rules.interval }
             else -> {
@@ -722,6 +730,9 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         val info = next.profile()
+        if (a.key.startsWith("ol-") && info.drive != a.key) {
+            withContext(Dispatchers.IO) { database.history().migrateLegacyDrive(a.key, info.drive) }
+        }
         val fav = dao.favorites(info.drive)
         var connected = false
         next.orderedListings(root.id, s.sort, atomic=false).collect { items ->
@@ -734,7 +745,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                 vault.save(pending)
                 vault.put("active",a.key)
                 provider = next
-                catalog = TmdbCatalog(s.keys.tmdb,s.rules.language)
+                ensureCatalog(s.keys.tmdb, s.rules.language)
                 directories.activate(a.key, info.drive)
                 set { State(sort=sort,directoryGeneration=directories.generation,account=a.key,accounts=vault.accounts(),rules=rules,keys=keys,busy=true,
                     profile=info,favorites=fav,files=items) }
@@ -793,7 +804,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             dao.save(RuleEntity(json=codec.encodeToString(r)))
         }
         set { clearPreview().copy(rules=r,keys=mergedKeys,notice=R.string.settings_saved) }
-        catalog = TmdbCatalog(s.keys.tmdb,s.rules.language)
+        ensureCatalog(s.keys.tmdb, s.rules.language)
     }
 
     /** TMDB 测试连接通过且当前无待处理预览时立即落盘，防止测试成功后忘记点保存或切出后台丢失。 */
@@ -808,7 +819,7 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
                     updated
                 }
                 set { copy(keys = merged) }
-                catalog = TmdbCatalog(merged.tmdb, s.rules.language)
+                ensureCatalog(merged.tmdb, s.rules.language)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

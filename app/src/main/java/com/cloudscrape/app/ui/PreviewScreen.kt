@@ -66,9 +66,15 @@ private fun diff(old: String, target: String): AnnotatedString {
 }
 
 @Composable private fun PosterBox(image: String, title: String, widthOverride: Dp? = null, onClick: (() -> Unit)? = null) {
-    val windowWidth = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
-    val wide = with(androidx.compose.ui.platform.LocalDensity.current) { windowWidth.toDp() >= CloudSize.wideLayout }
-    val w = widthOverride ?: if (wide) CloudSize.widePosterWidth else CloudSize.posterWidth
+    val w = widthOverride ?: run {
+        val windowWidth = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
+        val wide = with(androidx.compose.ui.platform.LocalDensity.current) { windowWidth.toDp() >= CloudSize.wideLayout }
+        if (wide) CloudSize.widePosterWidth else CloudSize.posterWidth
+    }
+    val sizeSegment = if (w <= 60.dp) "w185" else "w342"
+    val imageUrl = remember(image, sizeSegment) {
+        if (image.isEmpty()) "" else "https://image.tmdb.org/t/p/$sizeSegment$image"
+    }
     Box(
         Modifier.width(w)
             .aspectRatio(CloudSize.posterRatio)
@@ -88,9 +94,9 @@ private fun diff(old: String, target: String): AnnotatedString {
                 maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center
             )
         }
-        if (image.isNotEmpty()) {
+        if (imageUrl.isNotEmpty()) {
             AsyncImage(
-                "https://image.tmdb.org/t/p/w342$image", title,
+                imageUrl, title,
                 Modifier.fillMaxSize(), contentScale = ContentScale.Crop
             )
         }
@@ -110,13 +116,15 @@ private fun diff(old: String, target: String): AnnotatedString {
 
 @Composable private fun AssetTags(show: Show?, r: Rules, sidecars: Int) {
     if (show == null) return
-    val tags = buildList {
-        if (r.nfo) add("NFO")
-        if (r.tvshowNfo && show.tv) add("tvshow.nfo")
-        if (r.poster && show.poster.isNotBlank()) add("Poster")
-        if (r.fanart && show.backdrop.isNotBlank()) add("Fanart")
-        if (r.folderCover && show.poster.isNotBlank()) add("folder.jpg")
-        if (r.sync && sidecars > 0) add("SUB ×$sidecars")
+    val tags = remember(show.tv, show.poster, show.backdrop, r.nfo, r.tvshowNfo, r.poster, r.fanart, r.folderCover, r.sync, sidecars) {
+        buildList {
+            if (r.nfo) add("NFO")
+            if (r.tvshowNfo && show.tv) add("tvshow.nfo")
+            if (r.poster && show.poster.isNotBlank()) add("Poster")
+            if (r.fanart && show.backdrop.isNotBlank()) add("Fanart")
+            if (r.folderCover && show.poster.isNotBlank()) add("folder.jpg")
+            if (r.sync && sidecars > 0) add("SUB ×$sidecars")
+        }
     }
     if (tags.isEmpty()) return
     FlowRow(
@@ -130,15 +138,16 @@ private fun diff(old: String, target: String): AnnotatedString {
 }
 
 @Composable fun PlanCard(
-    p: Plan, s: State, pick: () -> Unit, correct: () -> Unit, inspect: (() -> Unit)? = null
+    p: Plan, rules: Rules, selected: Boolean, busy: Boolean, stayInFolder: Boolean,
+    pick: () -> Unit, correct: () -> Unit, inspect: (() -> Unit)? = null
 ) {
     var expanded by rememberSaveable(p.id) { mutableStateOf(false) }
-    val selected = s.rules.renameFiles && p.id in s.checked
     val color = when(p.match) { Match.EXACT -> mint; Match.REVIEW -> amber; Match.MISSING -> danger }
+    val sourceDisplay = remember(p.src.file.name) { p.src.file.name.replace(".", ".\u200B") }
     Box(
         Modifier.fillMaxWidth().clip(shape).background(surface)
             .border(CloudSize.cardBorder, if (selected) blue.copy(alpha = 0.35f) else cloud.cardBorder, shape)
-            .clickable(enabled=!s.busy) { if (s.rules.renameFiles && p.ready) pick() else correct() }
+            .clickable(enabled=!busy) { if (rules.renameFiles && p.ready) pick() else correct() }
             .animateContentSize()
     ) {
         Column(Modifier.padding(CloudSpace.cardPadding)) {
@@ -152,11 +161,11 @@ private fun diff(old: String, target: String): AnnotatedString {
                             Pill(kindName(p.kind))
                             p.show?.let { if (it.rating > 0) RatingBadge(it.rating) }
                         }
-                        Symbol(Icons.Outlined.Edit,stringResource(R.string.select_edit),blue) { if (!s.busy) correct() }
-                        Checkbox(selected,{ pick() },enabled=p.ready && s.rules.renameFiles && !s.busy)
+                        Symbol(Icons.Outlined.Edit,stringResource(R.string.select_edit),blue) { if (!busy) correct() }
+                        Checkbox(selected,{ pick() },enabled=p.ready && rules.renameFiles && !busy)
                     }
-                    Text(p.src.file.name.replace(".", ".\u200B"),style=CloudType.originalName,color=cloud.originalName)
-                    if (s.rules.renameFiles && p.folders.isNotEmpty() && s.chosenFolders.none { p.id in it.sources }) Sub("📁 " + p.folders.joinToString("/")+"/")
+                    Text(sourceDisplay,style=CloudType.originalName,color=cloud.originalName)
+                    if (rules.renameFiles && p.folders.isNotEmpty() && !stayInFolder) Sub("📁 " + p.folders.joinToString("/")+"/")
                     if (p.ready) {
                         val highlighted = remember(p.src.file.name, p.target) { diff(p.src.file.name, "→ " + p.target) }
                         TargetName(highlighted)
@@ -168,10 +177,10 @@ private fun diff(old: String, target: String): AnnotatedString {
                         if (p.src.parsed.hdr.isNotEmpty()) MicroTag(p.src.parsed.hdr, cloud.warning.ink, cloud.warning.container)
                         p.group?.let { Sub(it.name) }
                     }
-                    if (s.rules.renameFiles && p.ready) AssetTags(p.show, s.rules, p.src.links.size)
+                    if (rules.renameFiles && p.ready) AssetTags(p.show, rules, p.src.links.size)
                 }
             }
-            if (s.rules.renameFiles && s.rules.sync && p.src.links.isNotEmpty()) {
+            if (rules.renameFiles && rules.sync && p.src.links.isNotEmpty()) {
                 Spacer(Modifier.height(CloudSpace.md))
                 Hairline()
                 TextButton(onClick={ expanded=!expanded }) {
@@ -187,11 +196,17 @@ private fun diff(old: String, target: String): AnnotatedString {
     }
 }
 
+@Immutable
 private data class ShowGroup(val key: String, val show: Show, val plans: List<Plan>)
 
 @Composable
 private fun ShowGroupCard(
-    group: ShowGroup, s: State, vm: LibraryViewModel,
+    group: ShowGroup,
+    rules: Rules,
+    checked: Set<String>,
+    stayingFileIds: Set<String>,
+    busy: Boolean,
+    vm: LibraryViewModel,
     onEditPlan: (Plan, Boolean) -> Unit,
     onShiftShow: (ShowGroup) -> Unit,
     onInspect: (Plan) -> Unit
@@ -199,11 +214,12 @@ private fun ShowGroupCard(
     val show = group.show
     val readyPlans = remember(group.plans) { group.plans.filter { it.ready } }
     val groupIds = remember(group.plans) { group.plans.map { it.id }.toSet() }
-    val selectedCount = remember(readyPlans, s.checked, s.rules.renameFiles) {
-        if (!s.rules.renameFiles) 0 else readyPlans.count { it.id in s.checked }
+    val selectedCount = remember(readyPlans, checked, rules.renameFiles) {
+        if (!rules.renameFiles) 0 else readyPlans.count { it.id in checked }
     }
     val allSelected = readyPlans.isNotEmpty() && selectedCount == readyPlans.size
     val matchedCount = remember(group.plans) { group.plans.count { it.match == Match.EXACT } }
+    val totalSidecars = remember(group.plans) { group.plans.sumOf { it.src.links.size } }
     var expanded by rememberSaveable(group.key) { mutableStateOf(group.plans.size <= 6) }
     val kind = when {
         show.anime -> Kind.ANIME
@@ -215,11 +231,11 @@ private fun ShowGroupCard(
             .border(CloudSize.cardBorder, if (selectedCount > 0) blue.copy(alpha = 0.35f) else cloud.cardBorder, shape)
             .animateContentSize()
     ) {
-        // Filmix-style cinema hero header with subtle backdrop scrim
+        // Filmix-style cinema hero header with subtle backdrop scrim (w500 saves ~60% memory/bandwidth at 22% alpha)
         Box(Modifier.fillMaxWidth()) {
             if (show.backdrop.isNotBlank()) {
                 AsyncImage(
-                    "https://image.tmdb.org/t/p/w780${show.backdrop}", null,
+                    "https://image.tmdb.org/t/p/w500${show.backdrop}", null,
                     Modifier.matchParentSize(), contentScale = ContentScale.Crop, alpha = 0.22f
                 )
                 Box(
@@ -241,11 +257,11 @@ private fun ShowGroupCard(
                                     Sub(show.original)
                                 }
                             }
-                            if (s.rules.renameFiles && readyPlans.isNotEmpty()) {
+                            if (rules.renameFiles && readyPlans.isNotEmpty()) {
                                 Checkbox(
                                     checked = allSelected,
                                     onCheckedChange = { vm.toggleGroupPlans(groupIds) },
-                                    enabled = !s.busy
+                                    enabled = !busy
                                 )
                             }
                         }
@@ -270,7 +286,7 @@ private fun ShowGroupCard(
                                 MicroTag(stringResource(R.string.preview_episodes_count, group.plans.size), cloud.brand.ink, cloud.selected)
                             }
                         }
-                        AssetTags(show, s.rules, group.plans.sumOf { it.src.links.size })
+                        AssetTags(show, rules, totalSidecars)
                     }
                 }
                 Row(
@@ -278,13 +294,13 @@ private fun ShowGroupCard(
                     horizontalArrangement = Arrangement.spacedBy(CloudSpace.xs),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SoftButton(onClick = { onEditPlan(group.plans.first(), show.tv) }, enabled = !s.busy) {
+                    SoftButton(onClick = { onEditPlan(group.plans.first(), show.tv) }, enabled = !busy) {
                         Glyph(Icons.Outlined.Edit, blue, 16)
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.preview_fix_show), style = CloudType.metadata)
                     }
                     if (show.tv) {
-                        SoftButton(onClick = { onShiftShow(group) }, enabled = !s.busy) {
+                        SoftButton(onClick = { onShiftShow(group) }, enabled = !busy) {
                             Glyph(Icons.Outlined.SwapVert, blue, 16)
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.preview_shift_episodes), style = CloudType.metadata)
@@ -306,13 +322,14 @@ private fun ShowGroupCard(
             Column(Modifier.padding(horizontal = CloudSpace.md, vertical = CloudSpace.sm), verticalArrangement = Arrangement.spacedBy(CloudSpace.sm)) {
                 group.plans.forEachIndexed { idx, p ->
                     if (idx > 0) Hairline()
-                    val checked = s.rules.renameFiles && p.id in s.checked
+                    val rowChecked = rules.renameFiles && p.id in checked
                     val statusColor = when (p.match) { Match.EXACT -> mint; Match.REVIEW -> amber; Match.MISSING -> danger }
+                    val sourceDisplay = remember(p.src.file.name) { p.src.file.name.replace(".", ".\u200B") }
                     Row(
                         Modifier.fillMaxWidth()
                             .clip(CloudShape.input)
-                            .clickable(enabled = !s.busy) {
-                                if (s.rules.renameFiles && p.ready) vm.checkPlan(p.id) else onEditPlan(p, false)
+                            .clickable(enabled = !busy) {
+                                if (rules.renameFiles && p.ready) vm.checkPlan(p.id) else onEditPlan(p, false)
                             }
                             .padding(vertical = CloudSpace.xs),
                         verticalAlignment = Alignment.CenterVertically,
@@ -330,12 +347,12 @@ private fun ShowGroupCard(
                                 if (p.src.parsed.hdr.isNotEmpty()) {
                                     MicroTag(p.src.parsed.hdr, cloud.warning.ink, cloud.warning.container)
                                 }
-                                if (s.rules.sync && p.src.links.isNotEmpty()) {
+                                if (rules.sync && p.src.links.isNotEmpty()) {
                                     MicroTag("SUB ×${p.src.links.size}", cloud.body, cloud.inset)
                                 }
                             }
-                            Text(p.src.file.name.replace(".", ".\u200B"), style = CloudType.metadata, color = cloud.originalName)
-                            if (s.rules.renameFiles && p.folders.isNotEmpty() && s.chosenFolders.none { p.id in it.sources }) {
+                            Text(sourceDisplay, style = CloudType.metadata, color = cloud.originalName)
+                            if (rules.renameFiles && p.folders.isNotEmpty() && p.id !in stayingFileIds) {
                                 Sub("📁 " + p.folders.joinToString("/") + "/")
                             }
                             if (p.ready) {
@@ -345,9 +362,9 @@ private fun ShowGroupCard(
                             else Text(p.note.ifBlank { stringResource(R.string.label_tap_to_match) }, color = cloud.warning.ink, style = CloudType.metadata)
                         }
                         Symbol(Icons.Outlined.Edit, stringResource(R.string.select_edit), blue) {
-                            if (!s.busy) onEditPlan(p, false)
+                            if (!busy) onEditPlan(p, false)
                         }
-                        Checkbox(checked, { vm.checkPlan(p.id) }, enabled = p.ready && s.rules.renameFiles && !s.busy)
+                        Checkbox(rowChecked, { vm.checkPlan(p.id) }, enabled = p.ready && rules.renameFiles && !busy)
                     }
                 }
             }
@@ -355,9 +372,9 @@ private fun ShowGroupCard(
     }
 }
 
-@Composable private fun FolderCard(item:FolderPlan,s:State,vm:LibraryViewModel) {
+@Composable private fun FolderCard(item: FolderPlan, checked: Boolean, busy: Boolean, vm: LibraryViewModel) {
     var editing by rememberSaveable(item.file.id) { mutableStateOf(false) }
-    Block(Modifier.clip(shape).clickable(enabled=!s.busy) {
+    Block(Modifier.clip(shape).clickable(enabled=!busy) {
         if (item.ready) vm.toggleFolder(item.file.id) else editing=true
     }) {
         Row(verticalAlignment=Alignment.CenterVertically) {
@@ -365,8 +382,8 @@ private fun ShowGroupCard(
             Spacer(Modifier.width(CloudSpace.sm))
             Pill(stringResource(R.string.label_folder))
             Spacer(Modifier.weight(1f))
-            Symbol(Icons.Outlined.Edit,stringResource(R.string.manual_rename)) { if (!s.busy) editing=true }
-            Checkbox(item.file.id in s.folderChecks,{ vm.toggleFolder(item.file.id) },enabled=item.ready && !s.busy)
+            Symbol(Icons.Outlined.Edit,stringResource(R.string.manual_rename)) { if (!busy) editing=true }
+            Checkbox(checked,{ vm.toggleFolder(item.file.id) },enabled=item.ready && !busy)
         }
         Text(item.file.name,style=CloudType.originalName,color=cloud.originalName)
         if (item.target.isNotBlank()) {
@@ -411,12 +428,22 @@ private fun ShowGroupCard(
     }
     val unmatchedPlans = remember(list) { list.filter { it.show == null } }
     val visibleFolders=remember(s.folders,list) {
-        val ids=list.map { it.id }.toSet()
+        val ids=list.mapTo(hashSetOf()) { it.id }
         s.folders.filter { item -> item.sources.any { it in ids } }
     }
-    val total=s.chosenFiles.size+s.chosenFolders.size
+    val stayingFileIds = remember(s.rules.renameFolders, s.folders, s.folderChecks) {
+        if (!s.rules.renameFolders) emptySet()
+        else buildSet {
+            for (folder in s.folders) {
+                if (folder.ready && folder.file.id in s.folderChecks) addAll(folder.sources)
+            }
+        }
+    }
+    val total = remember(s.rules.renameFiles, s.rules.renameFolders, s.plans, s.checked, s.folders, s.folderChecks) {
+        s.chosenFiles.size + s.chosenFolders.size
+    }
     val choices=remember(list,visibleFolders,s.rules) { s.choices(list,visibleFolders) }
-    val picked=choices.selected(s)
+    val picked=remember(choices, s.checked, s.folderChecks) { choices.selected(s) }
     val controls: @Composable () -> Unit = {
         Column(
             Modifier.fillMaxWidth().clip(shape).background(surface)
@@ -511,7 +538,9 @@ private fun ShowGroupCard(
                             }))
                         }
                     }
-                    items(visibleFolders,key={ "folder-"+it.file.id }, contentType = { "folder" }) { FolderCard(it,s,vm) }
+                    items(visibleFolders,key={ "folder-"+it.file.id }, contentType = { "folder" }) {
+                        FolderCard(it, checked = it.file.id in s.folderChecks, busy = s.busy, vm = vm)
+                    }
                     item(span={ GridItemSpan(maxLineSpan) }, contentType = "header") {
                         Strong(stringResource(R.string.file_plans)+"  ·  "+list.size)
                     }
@@ -519,7 +548,12 @@ private fun ShowGroupCard(
                 if (grouped) {
                     items(showGroups, key = { "group-" + it.key }, contentType = { "showGroup" }) { g ->
                         ShowGroupCard(
-                            group = g, s = s, vm = vm,
+                            group = g,
+                            rules = s.rules,
+                            checked = s.checked,
+                            stayingFileIds = stayingFileIds,
+                            busy = s.busy,
+                            vm = vm,
                             onEditPlan = { plan, applyAll -> edit = plan to applyAll },
                             onShiftShow = { shiftTarget = it },
                             onInspect = { inspectTarget = it }
@@ -530,12 +564,29 @@ private fun ShowGroupCard(
                             Strong(stringResource(R.string.preview_unmatched_group) + "  ·  " + unmatchedPlans.size)
                         }
                         items(unmatchedPlans, key = { it.id }, contentType = { "plan" }) { p ->
-                            PlanCard(p, s, { vm.checkPlan(p.id) }, { edit = p to false })
+                            PlanCard(
+                                p = p,
+                                rules = s.rules,
+                                selected = s.rules.renameFiles && p.id in s.checked,
+                                busy = s.busy,
+                                stayInFolder = p.id in stayingFileIds,
+                                pick = { vm.checkPlan(p.id) },
+                                correct = { edit = p to false },
+                            )
                         }
                     }
                 } else {
                     items(list,key={ it.id }, contentType = { "plan" }) { p ->
-                        PlanCard(p,s,{ vm.checkPlan(p.id) },{ edit=p to false }, inspect = { inspectTarget = p })
+                        PlanCard(
+                            p = p,
+                            rules = s.rules,
+                            selected = s.rules.renameFiles && p.id in s.checked,
+                            busy = s.busy,
+                            stayInFolder = p.id in stayingFileIds,
+                            pick = { vm.checkPlan(p.id) },
+                            correct = { edit = p to false },
+                            inspect = { inspectTarget = p },
+                        )
                     }
                 }
             }

@@ -25,11 +25,13 @@ class UpgradeTest {
 
     @Test fun independentAccountState() {
         val local=Account("dir","","",treeUri="content://folder")
-        val account=Account("ol-a","","",mountId=1)
+        val account=Account("ol-a",AliyunDriveClient.OPENLIST_RELAY,"",refresh="tok")
         assertEquals(AccountState.Unlinked,AccountState.from(listOf(local),"dir"))
         assertTrue(AccountState.from(listOf(local,account),"dir") is AccountState.Linked)
         assertTrue(AccountState.from(listOf(account.copy(expired=true),local),"dir") is AccountState.TokenExpired)
         assertEquals(AccountState.Unlinked,AccountState.from(emptyList(),""))
+        assertTrue(account.isOpenList && !account.isLegacyOpenList)
+        assertTrue(Account("ol-old","","",mountId=3).isLegacyOpenList)
     }
 
     @Test fun aliPanRenameAndTrashUseFileIdNeverDelete()=runBlocking {
@@ -67,51 +69,18 @@ class UpgradeTest {
         }
     }
 
-    @Test fun refusePermanentRemovalAndVerifyFolderStamp()=runBlocking {
-        val paths=mutableListOf<String>()
-        var way="delete"
-        var created="original"
-        val features=object:OpenListApi {
-            override suspend fun call(route:String,body:JsonObject,upload:Pair<String,ByteArray>?):JsonObject {
-                paths+=route
-                return when(route) {
-                    "admin/storage/get?id=7" -> buildJsonObject {
-                        put("driver","AliyundriveOpen"); put("mount_path","/ol-test"); put("remove_way",way)
-                    }
-                    "fs/list" -> buildJsonObject {
-                        put("provider","AliyundriveOpen"); put("total",1)
-                        putJsonArray("content") { addJsonObject {
-                            put("name","season"); put("size",0); put("created",created); put("is_dir",true)
-                        } }
-                    }
-                    "fs/remove" -> {
-                        assertEquals("/ol-test",body.str("dir"))
-                        assertEquals("season",body["names"]!!.jsonArray.single().jsonPrimitive.content)
-                        buildJsonObject {}
-                    }
-                    else -> error("Unexpected route")
-                }
-            }
+    @Test fun refuseRootOrBlankTrashOnNativeClient()=runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"default_drive_id":"d"}"""))
+            server.enqueue(MockResponse().setBody("{}"))
+            val drive=AliyunDriveClient(Account("ol-test",AliyunDriveClient.OPENLIST_RELAY,"",access="at",until=Long.MAX_VALUE),{},
+                api=service(server.url("/").toString()))
+            drive.profile()
+            assertTrue(runCatching { drive.trash("root") }.isFailure)
+            assertTrue(runCatching { drive.trash("") }.isFailure)
+            assertTrue(runCatching { drive.trash("   ") }.isFailure)
+            assertEquals(2,server.requestCount)
         }
-        var evicted=false
-        val nodes=object:DocumentDao {
-            override suspend fun find(drive:String,id:String)=DocumentNode(drive,id,"root","/ol-test/season\ndir|original")
-            override suspend fun known(drive:String,raw:List<String>)=emptyList<DocumentNode>()
-            override suspend fun remap(node:DocumentNode) {}
-            override suspend fun upsert(items:List<DocumentNode>) {}
-            override suspend fun rewrite(drive:String,old:String,prefix:String) {}
-            override suspend fun evict(drive:String,id:String,path:String) { evicted=true }
-        }
-        val drive=OpenListDrive(features,Account("ol-test","","",mountId=7),nodes) { 300 }
-        assertTrue(runCatching { drive.trash("d") }.isFailure)
-        way="trash"; created="replacement"
-        assertTrue(runCatching { drive.trash("d") }.isFailure)
-        assertFalse(evicted)
-        assertFalse("fs/remove" in paths)
-        created="original"
-        drive.trash("d")
-        assertEquals(1,paths.count { it=="fs/remove" })
-        assertTrue(evicted)
     }
 
     @Test fun safeFolderTemplates() {

@@ -105,6 +105,7 @@ import com.cloudscrape.app.ui.theme.*
         if (videosOnly) s.files.filter { it.video || it.folder } else s.files
     }
     val hasVideos = remember(s.files) { s.files.any { it.video } }
+    val favoriteIds = remember(s.favorites) { s.favorites.mapTo(hashSetOf()) { it.id } }
     val folder = s.here.id
     // Full-span rows are account (narrow only), path and the pinned sort bar.
     val headers = if (wide) 2 else 3
@@ -243,8 +244,22 @@ import com.cloudscrape.app.ui.theme.*
                         Empty(Icons.Outlined.FolderOpen,stringResource(R.string.label_no_files),stringResource(R.string.label_check_the_account_or_open_another_folder))
                     }
                     itemsIndexed(visibleFiles,key={ _, file -> file.id }, contentType = { _, file -> if (grid) "grid" else if (file.folder) "folder" else "file" }) { index, f ->
-                        DriveEntry(vm,s,f,index,visibleFiles.size,grid,f.id in s.picked,
-                            pick={ vm.pick(f.id) },enter={ openPath(s.crumbs+f) })
+                        DriveEntry(
+                            vm = vm,
+                            f = f,
+                            sortField = s.sort.sortField,
+                            starred = f.id in favoriteIds,
+                            busy = s.busy,
+                            folderSource = s.folderSource,
+                            canManualRename = s.canManualRename,
+                            canTrash = s.canTrash,
+                            index = index,
+                            count = visibleFiles.size,
+                            grid = grid,
+                            select = f.id in s.picked,
+                            pick = { vm.pick(f.id) },
+                            enter = { openPath(s.crumbs + f) },
+                        )
                     }
                 }
             }
@@ -285,11 +300,29 @@ import com.cloudscrape.app.ui.theme.*
     )
 }
 
-@Composable internal fun DriveEntry(vm: LibraryViewModel, s: State, f: CloudFile, index: Int, count: Int,
-    grid: Boolean, select: Boolean, path: String? = null, pick: () -> Unit, enter: () -> Unit) {
+@Composable internal fun DriveEntry(
+    vm: LibraryViewModel,
+    f: CloudFile,
+    sortField: SortField,
+    starred: Boolean,
+    busy: Boolean,
+    folderSource: Boolean,
+    canManualRename: Boolean,
+    canTrash: Boolean,
+    index: Int,
+    count: Int,
+    grid: Boolean,
+    select: Boolean,
+    path: String? = null,
+    pick: () -> Unit,
+    enter: () -> Unit,
+) {
+    val context = LocalContext.current
     val tone = if (f.video) cloud.video else if (f.sidecar) cloud.subtitle else cloud.unmatched
     val can = f.video || f.folder
     val parsed = remember(f.name, f.video) { if (f.video) MediaFilenameParser.parse(f.name) else null }
+    val displayName = remember(f.name, grid) { if (grid) f.name.replace(".", ".\u200B") else f.name }
+    val formattedSize = remember(f.size, context) { if (f.size > 0) Formatter.formatFileSize(context, f.size) else "" }
     val open = { if (f.folder) enter() else if (f.video) pick() }
     val icon: @Composable () -> Unit = {
         val size = if (grid) CloudSize.gridIcon else CloudSize.fileIcon
@@ -306,32 +339,35 @@ import com.cloudscrape.app.ui.theme.*
     }
     val label: @Composable () -> Unit = {
         // 只在网格的显示文本中为分隔点提供换行机会，原始名称仍由文件对象传递。
-        Text(if (grid) f.name.replace(".", ".\u200B") else f.name,
+        Text(displayName,
             minLines=if (grid) 2 else 1,maxLines=2,overflow=TextOverflow.Ellipsis,style=CloudType.fileName)
         val meta = if (f.folder) stringResource(R.string.label_folder) else f.ext.uppercase() +
-            if (f.size>0) "  ·  "+Formatter.formatFileSize(LocalContext.current,f.size) else ""
-        if (path == null) DriveItemMetadata(f,s.sort.sortField,meta)
+            if (formattedSize.isNotEmpty()) "  ·  $formattedSize" else ""
+        if (path == null) DriveItemMetadata(f, sortField, meta)
         else {
             val time = remember(f.updatedAt) { f.updatedAt?.let(::formatTimestamp) }
             Sub(listOfNotNull(meta,time).joinToString("  ·  "))
             Text(path,color=cloud.body,style=CloudType.metadata,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
         if (parsed != null && !grid) {
-            val tags = buildList {
-                if (parsed.season != null && parsed.episode != null) {
-                    add(Triple("S%02dE%02d".format(parsed.season, parsed.episode), cloud.brand.ink, cloud.selected))
-                } else if (parsed.episode != null) {
-                    add(Triple("EP%02d".format(parsed.episode), cloud.brand.ink, cloud.selected))
-                }
-                if (parsed.resolution.isNotEmpty()) {
-                    val resLabel = if (parsed.resolution == "2160p") "4K" else parsed.resolution
-                    add(Triple(resLabel, cloud.success.ink, cloud.success.container))
-                }
-                if (parsed.hdr.isNotEmpty()) {
-                    add(Triple(parsed.hdr, cloud.warning.ink, cloud.warning.container))
-                }
-                if (parsed.videoCodec.isNotEmpty()) {
-                    add(Triple(parsed.videoCodec, cloud.body, cloud.inset))
+            val colors = cloud
+            val tags = remember(parsed, colors) {
+                buildList {
+                    if (parsed.season != null && parsed.episode != null) {
+                        add(Triple("S%02dE%02d".format(parsed.season, parsed.episode), colors.brand.ink, colors.selected))
+                    } else if (parsed.episode != null) {
+                        add(Triple("EP%02d".format(parsed.episode), colors.brand.ink, colors.selected))
+                    }
+                    if (parsed.resolution.isNotEmpty()) {
+                        val resLabel = if (parsed.resolution == "2160p") "4K" else parsed.resolution
+                        add(Triple(resLabel, colors.success.ink, colors.success.container))
+                    }
+                    if (parsed.hdr.isNotEmpty()) {
+                        add(Triple(parsed.hdr, colors.warning.ink, colors.warning.container))
+                    }
+                    if (parsed.videoCodec.isNotEmpty()) {
+                        add(Triple(parsed.videoCodec, colors.body, colors.inset))
+                    }
                 }
             }
             if (tags.isNotEmpty()) {
@@ -346,11 +382,10 @@ import com.cloudscrape.app.ui.theme.*
         }
     }
     val actions: @Composable () -> Unit = {
-        val star = s.favorites.any { it.id==f.id }
-        if (f.folder && (!grid || s.folderSource)) Symbol(if (star) Icons.Outlined.Star else Icons.Outlined.StarBorder,stringResource(R.string.label_favorite),if (star) amber else muted) { vm.favorite(f) }
+        if (f.folder && (!grid || folderSource)) Symbol(if (starred) Icons.Outlined.Star else Icons.Outlined.StarBorder,stringResource(R.string.label_favorite),if (starred) amber else muted) { vm.favorite(f) }
         if (can) Symbol(if (select) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
-            stringResource(R.string.label_select)+f.name,if (select) blue else muted) { if (!s.busy) pick() }
-        if (s.canManualRename) FileMenu(vm,f,!s.busy,canTrash=s.canTrash)
+            stringResource(R.string.label_select)+f.name,if (select) blue else muted) { if (!busy) pick() }
+        if (canManualRename) FileMenu(vm, f, !busy, canTrash = canTrash)
     }
     val rowShape = when {
         grid || count == 1 -> shape
@@ -364,15 +399,14 @@ import com.cloudscrape.app.ui.theme.*
     )
     val mod = Modifier.fillMaxWidth().clip(rowShape).background(fill)
         .then(if (grid) Modifier.border(CloudSize.cardBorder, if (select) blue.copy(alpha = 0.45f) else cloud.cardBorder, rowShape) else Modifier)
-        .clickable(enabled=can && !s.busy,onClick=open)
+        .clickable(enabled=can && !busy,onClick=open)
     if (grid) {
         Column(mod.padding(CloudSpace.md),verticalArrangement=Arrangement.spacedBy(CloudSpace.sm)) {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 icon()
                 Spacer(Modifier.weight(1f))
-                if (!s.folderSource && f.folder) {
-                    val star=s.favorites.any { it.id==f.id }
-                    Symbol(if (star) Icons.Outlined.Star else Icons.Outlined.StarBorder,stringResource(R.string.label_favorite),if (star) amber else muted) { vm.favorite(f) }
+                if (!folderSource && f.folder) {
+                    Symbol(if (starred) Icons.Outlined.Star else Icons.Outlined.StarBorder,stringResource(R.string.label_favorite),if (starred) amber else muted) { vm.favorite(f) }
                 }
             }
             Column { label() }

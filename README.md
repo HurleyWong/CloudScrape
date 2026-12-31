@@ -2,7 +2,7 @@
 
 为 Android 和折叠屏设计的影视库整理工具。连接阿里云盘、HTTPS WebDAV 或选择本地目录，用 TMDB 与可选 AI 识别电影、剧集与动漫，一键套用 Infuse / VidHub / Emby / Plex / Kodi 刮削策略，在动手改名之前核对每个文件的目标名称、海报墙素材和目录路径。
 
-**[下载 v1.9.5 正式版 APK](https://github.com/HurleyWong/CloudScrape/releases/download/v1.9.5/CloudScrape-1.9.5-release.apk)** · [正式发布记录](https://github.com/HurleyWong/CloudScrape/releases) · [从源码构建](#从源码构建)
+**[下载 v1.9.6 正式版 APK](https://github.com/HurleyWong/CloudScrape/releases/download/v1.9.6/CloudScrape-1.9.6-release.apk)** · [正式发布记录](https://github.com/HurleyWong/CloudScrape/releases) · [从源码构建](#从源码构建)
 
 Android 8.0 及以上 · 推荐 ARM64 设备 · Kotlin / Jetpack Compose / Material 3 · 中文 / English
 
@@ -10,7 +10,7 @@ Android 8.0 及以上 · 推荐 ARM64 设备 · Kotlin / Jetpack Compose / Mater
 
 ## 应用内更新
 
-首次使用请手动安装 **1.9.5**。已安装正式版可直接覆盖，无需卸载。后续打开「设置 → 通用设置 → 检查更新」，应用会查询本仓库的 [GitHub 最新正式版](https://github.com/HurleyWong/CloudScrape/releases/latest) 并以 Markdown 样式展示版本更新日志。检查和下载均由用户发起。
+首次使用请手动安装 **1.9.6**。已安装正式版可直接覆盖，无需卸载。后续打开「设置 → 通用设置 → 检查更新」，应用会查询本仓库的 [GitHub 最新正式版](https://github.com/HurleyWong/CloudScrape/releases/latest) 并以 Markdown 样式展示版本更新日志。检查和下载均由用户发起。
 
 1. 发现新版本后点「下载并安装」。下载进度与实时速率仅在应用内展示，离开页面后仍会继续。支持多线程 HTTP `206` 分片并发下载、暂停、切换下载方式并保留已完成分片续传。断网或系统中断时会保留已落盘的分片，按系统调度重试。服务器不支持断点续传时将自动回退单流下载。
 2. 默认开启「多节点镜像并发加速」：下载前并发测速优选多个可用 HTTPS 镜像节点（`gh-proxy.org`、`gh-proxy.com`、`cdn.gh-proxy.com`、`edgeone.gh-proxy.com`、`ghproxy.net`、`gh.ddlc.top`）并以多线程分片拉取，失败或掉速时自动切换节点并回退 GitHub 直连；关闭后可改为 4 路并发 GitHub 直连。若 GitHub API 连接失败或限流，启用加速后重新检查也会通过镜像池读取版本清单。更新请求不会携带网盘凭证、文件名或 TMDB 密钥。
@@ -79,11 +79,10 @@ Android 8.0 及以上 · 推荐 ARM64 设备 · Kotlin / Jetpack Compose / Mater
 ```sh
 git clone https://github.com/HurleyWong/CloudScrape.git
 cd CloudScrape
-./scripts/prepare-openlist.sh
 ./gradlew :app:assembleRelease :app:testDebugUnitTest :app:lintRelease
 ```
 
-准备脚本从 [OpenList v4.2.10](https://github.com/OpenListTeam/OpenList/releases/tag/v4.2.10) 下载 Android ARM64 组件并核对压缩包和可执行文件的 SHA-256。也可传入已下载的压缩包绝对路径。编译前需要完成这一步。其他架构不提供该内置网盘组件。依赖下载受限时可在 Gradle 命令中加入 `-I mirror.init.gradle` 使用备选 Maven 镜像。
+`v1.9.6` 起已彻底移除 165 MiB 内置 OpenList 二进制，纯 Kotlin 原生构建，无需额外准备脚本。依赖下载受限时可在 Gradle 命令中加入 `-I mirror.init.gradle` 使用备选 Maven 镜像。
 
 构建产生 `app/build/outputs/apk/release/app-release-unsigned.apk`。自行分发时使用自己的发布证书签名。在已将 SDK Build Tools 加入 PATH 的终端执行以下命令，按提示输入密钥库密码。
 

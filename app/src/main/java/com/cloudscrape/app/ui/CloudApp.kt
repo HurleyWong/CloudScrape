@@ -199,6 +199,9 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
     )
 }
 
+private val dockIcons = listOf(Icons.Outlined.Cloud, Icons.Outlined.CenterFocusStrong, Icons.Outlined.History, Icons.Outlined.Settings)
+private val dockActiveIcons = listOf(Icons.Rounded.Cloud, Icons.Rounded.CenterFocusStrong, Icons.Rounded.History, Icons.Rounded.Settings)
+
 @Composable fun CloudApp(vm: LibraryViewModel, locale: (String) -> Unit) {
     CloudTheme {
         val s by vm.ui.collectAsStateWithLifecycle()
@@ -214,10 +217,15 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
         val closeGuide: () -> Unit = {
             if (nav.currentDestination?.route == TMDB_GUIDE_ROUTE) nav.popBackStack()
         }
-        val tabs = listOf(stringResource(R.string.label_drive),stringResource(R.string.label_identify),stringResource(R.string.label_history),stringResource(R.string.label_settings))
-        val titles = listOf(stringResource(R.string.label_my_drive),stringResource(R.string.label_preview),stringResource(R.string.label_history_2),stringResource(R.string.label_settings))
-        val icons = listOf(Icons.Outlined.Cloud,Icons.Outlined.CenterFocusStrong,Icons.Outlined.History,Icons.Outlined.Settings)
-        val activeIcons = listOf(Icons.Rounded.Cloud,Icons.Rounded.CenterFocusStrong,Icons.Rounded.History,Icons.Rounded.Settings)
+        val t0 = stringResource(R.string.label_drive)
+        val t1 = stringResource(R.string.label_identify)
+        val t2 = stringResource(R.string.label_history)
+        val t3 = stringResource(R.string.label_settings)
+        val tabs = remember(t0, t1, t2, t3) { listOf(t0, t1, t2, t3) }
+        val h0 = stringResource(R.string.label_my_drive)
+        val h1 = stringResource(R.string.label_preview)
+        val h2 = stringResource(R.string.label_history_2)
+        val titles = remember(h0, h1, h2, t3) { listOf(h0, h1, h2, t3) }
         var showSources by rememberSaveable { mutableStateOf(false) }
         fun go(i: Int) = nav.navigate(i.toString()) {
             popUpTo("0") { saveState=true }
@@ -273,8 +281,8 @@ val scheme: ColorScheme @Composable get() = MaterialTheme.colorScheme
             if (!guide && !detail) {
                 CloudFloatingDock(
                     tabs = tabs,
-                    icons = icons,
-                    activeIcons = activeIcons,
+                    icons = dockIcons,
+                    activeIcons = dockActiveIcons,
                     selectedTab = tab,
                     identifyBadgeCount = s.plans.size,
                     onSelect = ::go

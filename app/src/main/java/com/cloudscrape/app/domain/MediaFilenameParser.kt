@@ -14,6 +14,21 @@ object MediaFilenameParser {
     private val year = rx("""(?<!\d)(?:19\d\d|20\d\d)(?!\d)""")
     private val number = rx("""(?:^|[\[【(]|[ ._-]+)(\d{1,3})(?:v\d|END)?(?=[\]】) ._-]|$)""")
     private val ads = rx("""(?:www\.|https?://)[a-z0-9.-]+\.(?:com|cn|net|org|tv|cc)|[\[【(][^\]】)]*(?:字幕组|字幕社|公众号|下载|关注|交流群|资源|影视|www\.|@|ANi\b|DMG\b|SubsPlease|发布组)[^\]】)]*[\]】)]""")
+    private val junk = rx("""(?:全\d+集|全集|合集|完结|双语字幕|国粤双语|简繁|简中|中字|杜比视界|HDR10\+?|\b(?:HDR|DV|DoVi|HLG|10bit|UHD|BD|CHS|CHT)\b)""")
+    private val dvTag = rx("""杜比视界|Dolby[ ._-]?Vision|\b(?:DoVi|DV)\b""")
+    private val hdrTag = rx("""HDR10\+|HDR10|\bHDR\b|\bHLG\b""")
+
+    // 预编译所有高频解析正则，避免列表滚动与批量扫描期间重复构造 Pattern 对象。
+    private val cleanSeparators = Regex("""[\[\]【】()（）._]+""")
+    private val cleanWhitespace = Regex("""\s+""")
+    private val leadingGroupTag = rx("""^\[[A-Za-z0-9&_-]+]\s*(?=\S)""")
+    private val bilingualTitle = rx("""^([\u4e00-\u9fff][\u4e00-\u9fff\d ·-]*?)\s+[A-Za-z]{2,}.*$""")
+    private val ovaOadTag = rx("OVA|OAD")
+    private val animeHintTag = rx("""字幕组|动漫|番剧|[\[【](?:ANi|DMG|SubsPlease)|第.+[话話]""")
+    private val multiEpisodeTag = rx("""(?:E\d+[-+~]?E\d+|(?:EP?|\[)\d+\s*[-~]\s*\d+|合集|全集|全\d+集)""")
+    private val codecDelimiter = Regex("[ ._-]")
+    private val mixedCjkLatin = rx("""[\u4e00-\u9fff].*[a-z]{3}""")
+
     private fun source(s: String): String {
         val tokens = origin.findAll(s).map { it.value.uppercase().filter(Char::isLetter) }.toList()
         if ("REMUX" in tokens) return "REMUX"
@@ -24,9 +39,7 @@ object MediaFilenameParser {
             else -> v.orEmpty()
         }
     }
-    private val junk = rx("""(?:全\d+集|全集|合集|完结|双语字幕|国粤双语|简繁|简中|中字|杜比视界|HDR10\+?|\b(?:HDR|DV|DoVi|HLG|10bit|UHD|BD|CHS|CHT)\b)""")
-    private val dvTag = rx("""杜比视界|Dolby[ ._-]?Vision|\b(?:DoVi|DV)\b""")
-    private val hdrTag = rx("""HDR10\+|HDR10|\bHDR\b|\bHLG\b""")
+
     private fun hdr(s: String): String {
         val dv = dvTag.containsMatchIn(s)
         val hdrMatch = hdrTag.find(s)?.value?.uppercase()
@@ -37,6 +50,7 @@ object MediaFilenameParser {
             else -> ""
         }
     }
+
     private fun chinese(s: String): Int? {
         s.toIntOrNull()?.let { return it }
         var n = 0
@@ -49,9 +63,11 @@ object MediaFilenameParser {
         }
         return (n + d).takeIf { s.isNotEmpty() }
     }
+
     private fun MatchResult.num() = groupValues.drop(1).firstOrNull { it.isNotEmpty() }?.let(::chinese)
-    private fun clean(s: String) = s.replace(rx("""[\[\]【】()（）._]+"""), " ")
-        .replace(rx("""\s+"""), " ").trim(' ', '-', '+', '~', '·')
+    private fun clean(s: String) = s.replace(cleanSeparators, " ")
+        .replace(cleanWhitespace, " ").trim(' ', '-', '+', '~', '·')
+
     fun parse(name: String, parent: String = ""): Parsed {
         val raw = Normalizer.normalize(name.substringBeforeLast('.'), Normalizer.Form.NFKC)
         val s = raw.replace(ads, " ").trim()
@@ -67,26 +83,28 @@ object MediaFilenameParser {
         }.takeIf { part == null && sp == null }
         val e = part?.num() ?: sp?.num() ?: bracket?.num() ?: if (sp != null) 1 else null
         val r = res.find(s)
-        val titleEnd = listOfNotNull(y, sea, part, sp, bracket, r, origin.find(s), video.find(s),
-            sound.find(s), junk.find(s)).minOfOrNull { it.range.first } ?: s.length
+        val videoMatch = video.find(s)
+        val soundMatch = sound.find(s)
+        val titleEnd = listOfNotNull(y, sea, part, sp, bracket, r, origin.find(s), videoMatch,
+            soundMatch, junk.find(s)).minOfOrNull { it.range.first } ?: s.length
         val fragment = s.take(titleEnd).trim()
-        val preferred = fragment.replace(rx("""^\[[A-Za-z0-9&_-]+]\s*(?=\S)"""), "")
+        val preferred = fragment.replace(leadingGroupTag, "")
         var title = clean(preferred)
         // Prefer the leading CJK title over a duplicate Latin release title.
-        val bilingual = rx("""^([\u4e00-\u9fff][\u4e00-\u9fff\d ·-]*?)\s+[A-Za-z]{2,}.*$""").matchEntire(title)
+        val bilingual = bilingualTitle.matchEntire(title)
         if (bilingual != null) title = bilingual.groupValues[1]
         val fromPath = title.isBlank()
         if (fromPath) title = clean(parent.replace(season, "").replace(year, "").replace(junk, ""))
         val tv = sea != null || e != null
-        val anime = sp?.value?.contains(rx("OVA|OAD")) == true ||
-            raw.contains(rx("""字幕组|动漫|番剧|[\[【](?:ANi|DMG|SubsPlease)|第.+[话話]""")) ||
+        val anime = sp?.value?.contains(ovaOadTag) == true ||
+            raw.contains(animeHintTag) ||
             (bracket != null && s.contains('['))
         val seasonNo = when {
             sp != null -> 0
             !tv -> null
             else -> sea?.num() ?: season.find(parent)?.num() ?: 1
         }
-        val multiple = rx("""(?:E\d+[-+~]?E\d+|(?:EP?|\[)\d+\s*[-~]\s*\d+|合集|全集|全\d+集)""").containsMatchIn(s)
+        val multiple = multiEpisodeTag.containsMatchIn(s)
         return Parsed(title, name.substringAfterLast('.', "").lowercase(),
             y?.value?.toIntOrNull() ?: if (fromPath) year.find(parent)?.value?.toIntOrNull() else null,
             seasonNo, e, when (val v = r?.value?.lowercase()) {
@@ -95,11 +113,11 @@ object MediaFilenameParser {
                 "8k" -> "4320p"
                 "720","1080" -> v + "p"
                 else -> v
-            }, source(s), video.find(s)?.value?.replace(rx("[ ._-]"), "")?.uppercase()?.replace('X','x').orEmpty(),
-            sound.find(s)?.value?.uppercase().orEmpty(),
+            }, source(s), videoMatch?.value?.replace(codecDelimiter, "")?.uppercase()?.replace('X','x').orEmpty(),
+            soundMatch?.value?.uppercase().orEmpty(),
             if (anime) Kind.ANIME else if (tv) Kind.TV else Kind.MOVIE,
             title.isNotBlank() && bilingual == null && !multiple && (!tv || e != null) && (!fromPath || parent.isNotEmpty()) &&
-                (sp == null || sp.num() != null || part != null) && !title.contains(rx("""[\u4e00-\u9fff].*[a-z]{3}""")),
+                (sp == null || sp.num() != null || part != null) && !title.contains(mixedCjkLatin),
             hdr(s))
     }
 
@@ -107,7 +125,8 @@ object MediaFilenameParser {
     fun associate(files: List<CloudFile>): Map<String, List<Link>> {
         val videos = files.filter { it.video }.groupBy { it.parent to it.stem.lowercase() }
         val result = mutableMapOf<String, MutableList<Link>>()
-        for (f in files.filter { it.sidecar }) {
+        for (f in files) {
+            if (!f.sidecar) continue
             val base = f.stem
             val end = (base.indices.filter { base[it] in " .-_([【" } + base.length).asReversed()
             for (i in end) {

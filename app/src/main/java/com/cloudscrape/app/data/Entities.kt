@@ -1,5 +1,6 @@
 package com.cloudscrape.app.data
 
+import androidx.compose.runtime.Immutable
 import androidx.room.*
 import kotlinx.serialization.Serializable
 import java.util.UUID
@@ -10,12 +11,14 @@ data class ScanEntity(val drive: String, val id: String, val parent: String, val
 @Entity
 data class RuleEntity(@PrimaryKey val id: Int = 1, val json: String)
 
+@Immutable
 @Serializable
 @Entity
 data class BatchEntity(@PrimaryKey val id: String, val drive: String, val time: Long, val path: String,
     val status: String = "RUNNING", val changed: Int = 0, val skipped: Int = 0, val failed: Int = 0, val root: String = "root",
     @ColumnInfo(defaultValue="0") val updated: Long = 0)
 
+@Immutable
 @Serializable
 @Entity(indices = [Index("batch")])
 data class ChangeEntity(@PrimaryKey(autoGenerate = true) val key: Long = 0,
@@ -35,5 +38,6 @@ data class SyncEntity(@PrimaryKey val drive: String, val pending: Boolean = true
 @Entity(primaryKeys=["drive","id"])
 data class RemovedBatch(val drive: String, val id: String, val time: Long)
 
+@Immutable
 @Entity(primaryKeys = ["drive","id"])
 data class FavoriteEntity(val drive: String, val id: String, val name: String)

@@ -38,7 +38,8 @@ internal fun DriveSearchScreen(vm: LibraryViewModel,s: State,q: DriveFind,settin
     val focus = LocalFocusManager.current
     val requester = remember { FocusRequester() }
     val list = rememberLazyListState(q.first,q.offset)
-    val expired = s.accounts.any { it.key == s.account && it.expired }
+    val expired = remember(s.accounts, s.account) { s.accounts.any { it.key == s.account && it.expired } }
+    val favoriteIds = remember(s.favorites) { s.favorites.mapTo(hashSetOf()) { it.id } }
     BackHandler { if (!s.busy) vm.closeFind() }
     LaunchedEffect(Unit) { if (q.query.isEmpty()) requester.requestFocus() }
     LaunchedEffect(q.query,q.hereOnly) { if (q.first==0 && q.offset==0) list.scrollToItem(0) }
@@ -95,9 +96,23 @@ internal fun DriveSearchScreen(vm: LibraryViewModel,s: State,q: DriveFind,settin
                 }
             }
             itemsIndexed(q.hits,key={ _,hit -> hit.file.id }, contentType = { _, hit -> if (hit.file.folder) "folder" else "file" }) { index,hit ->
-                DriveEntry(vm,s,hit.file,index,q.hits.size,false,hit.file.id in q.picked,
-                    path=hit.path, pick={ vm.pickHit(hit.file.id) },
-                    enter={ focus.clearFocus(); vm.openHit(hit,list.firstVisibleItemIndex,list.firstVisibleItemScrollOffset) })
+                DriveEntry(
+                    vm = vm,
+                    f = hit.file,
+                    sortField = s.sort.sortField,
+                    starred = hit.file.id in favoriteIds,
+                    busy = s.busy,
+                    folderSource = s.folderSource,
+                    canManualRename = s.canManualRename,
+                    canTrash = s.canTrash,
+                    index = index,
+                    count = q.hits.size,
+                    grid = false,
+                    select = hit.file.id in q.picked,
+                    path = hit.path,
+                    pick = { vm.pickHit(hit.file.id) },
+                    enter = { focus.clearFocus(); vm.openHit(hit, list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset) },
+                )
             }
         }
         if (q.picked.isNotEmpty()) ActionTray {

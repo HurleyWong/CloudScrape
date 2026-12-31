@@ -3,6 +3,16 @@
 -keepattributes Signature,InnerClasses,EnclosingMethod
 -keepattributes RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations,AnnotationDefault
 
+# Compact obfuscated package hierarchy for smaller DEX string tables
+-repackageclasses 'o'
+
+# Strip debug/verbose logging in release builds
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}
+
 # Application & Entrypoint
 -keep class com.cloudscrape.app.CloudScrapeApp { *; }
 -keep class com.cloudscrape.app.MainActivity { *; }
@@ -15,16 +25,10 @@
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 
-# Room Database, DAOs, Entities & AutoMigrations
+# Room Database & generated implementations instantiated reflectively
 -keep class com.cloudscrape.app.data.LibraryDatabase { *; }
 -keep class com.cloudscrape.app.data.LibraryDatabase_Impl { *; }
--keep class * extends androidx.room.RoomDatabase { *; }
 -keep class com.cloudscrape.app.data.LibraryDatabase_AutoMigration_* { *; }
--keep @androidx.room.Entity class * { *; }
--keep @androidx.room.Dao interface * { *; }
--keep class com.cloudscrape.app.data.HistorySummary { *; }
--keep class com.cloudscrape.app.data.ChangeLine { *; }
--keep class com.cloudscrape.app.data.BatchCounts { *; }
 
 # Retrofit API interfaces
 -keep interface com.cloudscrape.app.data.TmdbService { *; }
@@ -33,7 +37,6 @@
 -keep interface com.cloudscrape.app.data.AliApi { *; }
 
 # kotlinx.serialization models, Companion & generated serializers
--keepattributes *Annotation*, InnerClasses
 -dontnote kotlinx.serialization.AnnotationsKt
 -keepclassmembers class kotlinx.serialization.json.** {
     *** Companion;

@@ -2,6 +2,7 @@ package com.cloudscrape.app.data
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.*
+import okhttp3.ConnectionPool
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import retrofit2.HttpException
@@ -11,8 +12,14 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
-val http = OkHttpClient.Builder().followRedirects(false).retryOnConnectionFailure(false)
-    .callTimeout(35,TimeUnit.SECONDS).build()
+val http = OkHttpClient.Builder()
+    .connectionPool(ConnectionPool(8, 2, TimeUnit.MINUTES))
+    .connectTimeout(12, TimeUnit.SECONDS)
+    .readTimeout(25, TimeUnit.SECONDS)
+    .followRedirects(false)
+    .retryOnConnectionFailure(false)
+    .callTimeout(35, TimeUnit.SECONDS)
+    .build()
 inline fun <reified T> service(url: String, client: OkHttpClient = http): T =
     Retrofit.Builder().baseUrl(url).client(client)
         .addConverterFactory(codec.asConverterFactory("application/json".toMediaType()))

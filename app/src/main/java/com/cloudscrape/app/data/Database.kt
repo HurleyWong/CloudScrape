@@ -7,7 +7,9 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface LibraryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun save(scan: ScanEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveAll(scans: List<ScanEntity>)
     @Query("SELECT * FROM ScanEntity WHERE drive=:drive AND id=:id") suspend fun cached(drive: String, id: String): ScanEntity?
+    @Query("SELECT * FROM ScanEntity WHERE drive=:drive AND id IN (:ids)") suspend fun cachedBatch(drive: String, ids: List<String>): List<ScanEntity>
     @Query("DELETE FROM ScanEntity WHERE time < :before") suspend fun prune(before: Long)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun save(rules: RuleEntity)
     @Query("SELECT * FROM RuleEntity WHERE id=1") suspend fun rules(): RuleEntity?
@@ -37,6 +39,22 @@ interface HistoryDao {
     @Query("DELETE FROM FavoriteEntity WHERE drive=:drive AND id=:id") suspend fun unstar(drive: String,id: String)
     @Query("DELETE FROM FavoriteEntity WHERE drive=:drive AND id NOT IN (SELECT id FROM DocumentNode WHERE drive=:drive)")
     suspend fun purgeStars(drive: String)
+    @Query("UPDATE BatchEntity SET drive=:newDrive WHERE drive=:oldDrive") suspend fun rebindBatches(oldDrive: String, newDrive: String)
+    @Query("UPDATE OR IGNORE RemovedBatch SET drive=:newDrive WHERE drive=:oldDrive") suspend fun rebindRemoved(oldDrive: String, newDrive: String)
+    @Query("DELETE FROM RemovedBatch WHERE drive=:oldDrive") suspend fun deleteRemovedByDrive(oldDrive: String)
+    @Query("DELETE FROM FavoriteEntity WHERE drive=:drive") suspend fun clearFavorites(drive: String)
+    @Query("DELETE FROM DocumentNode WHERE drive=:drive") suspend fun clearDocuments(drive: String)
+
+    @Transaction
+    suspend fun migrateLegacyDrive(oldDrive: String, newDrive: String) {
+        if (oldDrive == newDrive || oldDrive.isBlank() || newDrive.isBlank()) return
+        rebindBatches(oldDrive, newDrive)
+        rebindRemoved(oldDrive, newDrive)
+        deleteRemovedByDrive(oldDrive)
+        clearFavorites(oldDrive)
+        invalidate(oldDrive)
+        clearDocuments(oldDrive)
+    }
 }
 
 @Database(entities = [ScanEntity::class,RuleEntity::class,FavoriteEntity::class,BatchEntity::class,ChangeEntity::class,DocumentNode::class,SyncEntity::class,RemovedBatch::class],
@@ -50,6 +68,7 @@ abstract class LibraryDatabase : RoomDatabase() {
         @Volatile private var instance: LibraryDatabase? = null
         fun open(context: Context): LibraryDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, "library.db")
+                .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                 .build().also { instance = it }
         }
     }

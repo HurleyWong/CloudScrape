@@ -1,7 +1,9 @@
 package com.cloudscrape.app.domain
 
+private val NON_ALNUM_REGEX = Regex("""[^\p{L}\p{N}]""")
+
 class MatchUseCase(private val catalog: Catalog) {
-    private fun norm(s: String) = s.lowercase().replace(Regex("""[^\p{L}\p{N}]"""), "")
+    private fun norm(s: String) = s.lowercase().replace(NON_ALNUM_REGEX, "")
     suspend fun match(src: Source, r: Rules, manual: Show? = null, group: Group? = null): Plan {
         val p = src.parsed
         val tv = p.episode != null || p.season != null || p.kind == Kind.TV

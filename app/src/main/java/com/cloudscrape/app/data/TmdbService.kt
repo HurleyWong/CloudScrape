@@ -67,12 +67,19 @@ internal suspend fun checkTmdb(
     }
 }
 
-class TmdbCatalog(private val key: String, private val lang: String, private val api: TmdbService =
-    tmdbService(key)
+class TmdbCatalog(
+    private val key: String,
+    private val lang: String,
+    private val api: TmdbService = tmdbService(key),
+    private val postersApi: Posters = sharedPosters,
 ) : Catalog {
     private val gate = RequestGate(4) { 110 }
-    private val cache = ConcurrentHashMap<String,Any>()
+    private val cache = ConcurrentHashMap<String, Any>()
     private val locks = Array(32) { Mutex() }
+    private val imageLock = Any()
+    private val imageCache = object : LinkedHashMap<String, ByteArray>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>): Boolean = size > 16
+    }
 
     @Suppress("UNCHECKED_CAST")
     private suspend fun <T : Any> once(key: String, block: suspend () -> T): T =
@@ -115,12 +122,36 @@ class TmdbCatalog(private val key: String, private val lang: String, private val
             return list.firstOrNull { it.episode_number == number }?.episode()
         } catch (e: HttpException) { if (e.code() == 404) return null else throw e }
     }
+
+    private suspend fun cachedImage(cacheKey: String, fetch: suspend () -> ByteArray): ByteArray {
+        synchronized(imageLock) { imageCache[cacheKey] }?.let { return it }
+        return locks[cacheKey.hashCode() and 31].withLock {
+            synchronized(imageLock) { imageCache[cacheKey] }?.let { return@withLock it }
+            fetch().also { bytes ->
+                if (bytes.size <= 2 * 1024 * 1024) {
+                    synchronized(imageLock) { imageCache[cacheKey] = bytes }
+                }
+            }
+        }
+    }
+
     override suspend fun poster(show: Show): ByteArray {
         require(show.poster.isNotBlank()) { "No poster" }
-        return gate.send { service<Posters>("https://image.tmdb.org/t/p/").download(show.poster.removePrefix("/")).use { it.bytes() } }
+        val file = show.poster.removePrefix("/")
+        return cachedImage("p:$file") {
+            gate.send { postersApi.download(file).use { it.bytes() } }
+        }
     }
+
     override suspend fun backdrop(show: Show): ByteArray {
         require(show.backdrop.isNotBlank()) { "No backdrop" }
-        return gate.send { service<Posters>("https://image.tmdb.org/t/p/").backdrop(show.backdrop.removePrefix("/")).use { it.bytes() } }
+        val file = show.backdrop.removePrefix("/")
+        return cachedImage("b:$file") {
+            gate.send { postersApi.backdrop(file).use { it.bytes() } }
+        }
+    }
+
+    companion object {
+        private val sharedPosters: Posters by lazy { service("https://image.tmdb.org/t/p/") }
     }
 }

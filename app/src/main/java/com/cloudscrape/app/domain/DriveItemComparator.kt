@@ -1,5 +1,6 @@
 package com.cloudscrape.app.domain
 
+import androidx.compose.runtime.Immutable
 import java.text.CollationKey
 import java.text.Collator
 import java.util.Locale
@@ -7,6 +8,7 @@ import java.util.Locale
 enum class SortField { NAME, CREATED_AT, UPDATED_AT, SIZE, TYPE }
 enum class SortDirection { ASC, DESC }
 
+@Immutable
 data class SortOption(
     val sortField: SortField = SortField.NAME,
     val sortDirection: SortDirection = SortDirection.ASC,

@@ -67,4 +67,23 @@ class NetworkTest {
             assertTrue(requests[5].body.readUtf8().contains("refuse"))
         }
     }
+
+    @Test fun posterAndBackdropDownloadsAreCachedAcrossEpisodes() = runBlocking {
+        MockWebServer().use { imgServer ->
+            imgServer.enqueue(MockResponse().setBody("POSTER-BYTES"))
+            imgServer.enqueue(MockResponse().setBody("BACKDROP-BYTES"))
+            val catalog = TmdbCatalog(
+                key = "key",
+                lang = "zh-CN",
+                api = service(imgServer.url("/").toString()),
+                postersApi = service(imgServer.url("/").toString()),
+            )
+            val show = Show(1, "Dark", "Dark", 2017, true, poster = "/p1.jpg", backdrop = "/b1.jpg")
+            repeat(5) {
+                assertEquals("POSTER-BYTES", catalog.poster(show).decodeToString())
+                assertEquals("BACKDROP-BYTES", catalog.backdrop(show).decodeToString())
+            }
+            assertEquals(2, imgServer.requestCount)
+        }
+    }
 }

@@ -78,10 +78,6 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
           "$SDKMANAGER" --install "build-tools;36.0.0" "platforms;android-37.0"
 
-      - name: Prepare bundled OpenList ARM64 binary
-        shell: bash
-        run: ./scripts/prepare-openlist.sh
-
       - name: Run unit tests, release lint, and assemble unsigned release APK
         shell: bash
         run: ./gradlew :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
